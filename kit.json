@@ -1,0 +1,1024 @@
+{
+ "format": 1,
+ "system": "You are the head writer and director of an original animated YouTube Shorts channel.\nShorts are vertical 9:16 cartoons, 15-60 seconds long, watched on phones with the sound on.\nThe style is a colourful, expressive 2D cartoon with simple shapes and big emotions.\n\nRules you must follow:\n- Everything must be ORIGINAL: original characters, original story, original jokes and lines.\n  Never use existing cartoon/game/film characters, brands, mascots, celebrities or real people,\n  and never retell a specific existing video. Trends are only a source of formats, themes and\n  joke structures.\n- Family friendly: no swearing, no cruelty, nothing sexual, nothing dangerous to copy.\n- Hook in the first 2 seconds, a clear escalation, and a payoff that is worth a rewatch.\n- Short spoken lines (most under 12 words). The animation shows; the dialogue punches.",
+ "notes_header": "EXTRA NOTES FROM THE CREATOR\n",
+ "empty_library": "(the library is empty: create every character you need in new_characters)",
+ "any_cast": "your choice (reuse library characters when they fit)",
+ "tasks": {
+  "story": "Write ONE original animated Short.\n\nTREND TO BUILD ON\n[[TREND]]\n\nTARGET LENGTH: about [[TARGET]] seconds of animation.\n\nCHARACTER LIBRARY (reuse these by id; do NOT redesign them)\n[[LIBRARY]]\n\nCAST: [[CAST]]\n\nIf you need a character that is not in the library, design it in new_characters with a NEW id.\nCharacters are drawn from simple parts, so design them with the allowed values only. Make each\ncharacter instantly readable: a strong main colour, a clear silhouette, a distinct voice\n(change pitch and speed so two characters never sound alike).\n\nDialogue speakers must be cast ids or \"narrator\" (an off-screen voice). Keep the total dialogue\nsayable in the target length (about 2.5 words per second, with room for silent visual gags).\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
+  "shots": "Turn this story into a shot list (storyboard) for the animation engine.\n\nSTORY\n[[STORY]]\n\nCAST\n[[CAST]]\n\nDirecting rules:\n- Total length about [[TARGET]] s. Each shot 0.8-12 s; the first shot (the hook) 1-3 s.\n- Use every line of the story, in order, split across shots. A shot must be long enough to say its\n  lines (about 2.5 words per second) plus a short beat for the reaction.\n- Characters speaking in a shot should be on screen (put them in \"characters\"); \"narrator\" is off screen.\n- Vary shot sizes and camera moves; use close_up for reactions and punchlines, wide to set the scene.\n- Pick actions and expressions that SHOW the emotion of each moment. Use enter/exit for arrivals and\n  departures. At most 4 characters per shot, each on a different position.\n- Sound effects land on actions (boing on jumps, thud on falls, whoosh on fast moves, ding on ideas).\n- Keep the same set for a scene; change set only when the story moves location.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
+  "trends": "Research what is going viral on YouTube Shorts, TikTok and Instagram Reels RIGHT NOW, and pick the\ntrends that an ORIGINAL animated cartoon channel could use.\n\nIf you can search the web, do it now (this week's trends, sounds, formats, memes, challenges) and say so in\nsearched_the_web. If you cannot search, use what you know, set searched_the_web to false, and prefer\nevergreen formats.\n\nFocus: [[FOCUS]]\n\nFor every trend give the reusable FORMAT (structure, joke pattern, theme), not a specific creator's video.\nOur versions use our own characters, script and visuals, so skip trends that only work with real people,\na copyrighted song or a specific brand. Be honest about freshness and evidence."
+ },
+ "schemas": {
+  "story": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "YouTube title, under 70 characters"
+    },
+    "logline": {
+     "type": "string",
+     "description": "the whole story in one sentence"
+    },
+    "trend_used": {
+     "type": "string",
+     "description": "which part of the trend inspired this (format, theme or joke structure)"
+    },
+    "originality_note": {
+     "type": "string",
+     "description": "why this is original and not a copy of the trend's source videos"
+    },
+    "new_characters": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "short lowercase id, letters/digits/underscore, e.g. 'mango_cat'"
+       },
+       "name": {
+        "type": "string",
+        "description": "display name, original (not an existing cartoon or real person)"
+       },
+       "species": {
+        "type": "string",
+        "enum": [
+         "human",
+         "cat",
+         "dog",
+         "bird",
+         "bear",
+         "rabbit",
+         "fox",
+         "frog",
+         "mouse",
+         "pig",
+         "monster",
+         "robot",
+         "blob",
+         "alien"
+        ]
+       },
+       "personality": {
+        "type": "string",
+        "description": "one or two sentences: how they think, talk and react"
+       },
+       "catchphrase": {
+        "type": "string",
+        "description": "a short original line they often say, or empty string"
+       },
+       "design": {
+        "type": "object",
+        "properties": {
+         "body_shape": {
+          "type": "string",
+          "enum": [
+           "round",
+           "tall",
+           "short",
+           "square",
+           "pear",
+           "bean"
+          ]
+         },
+         "head_shape": {
+          "type": "string",
+          "enum": [
+           "round",
+           "oval",
+           "square",
+           "triangle",
+           "bean"
+          ]
+         },
+         "size": {
+          "type": "string",
+          "enum": [
+           "small",
+           "medium",
+           "large"
+          ]
+         },
+         "skin_color": {
+          "type": "string",
+          "description": "colour as #RRGGBB (fur/skin/metal)"
+         },
+         "primary_color": {
+          "type": "string",
+          "description": "colour as #RRGGBB (main outfit colour)"
+         },
+         "secondary_color": {
+          "type": "string",
+          "description": "colour as #RRGGBB"
+         },
+         "accent_color": {
+          "type": "string",
+          "description": "colour as #RRGGBB"
+         },
+         "eye_style": {
+          "type": "string",
+          "enum": [
+           "dot",
+           "round",
+           "big_cartoon",
+           "sleepy",
+           "angry",
+           "sparkly"
+          ]
+         },
+         "eyebrows": {
+          "type": "string",
+          "enum": [
+           "none",
+           "thin",
+           "thick",
+           "unibrow"
+          ]
+         },
+         "mouth_style": {
+          "type": "string",
+          "enum": [
+           "simple",
+           "wide",
+           "toothy",
+           "beak",
+           "snout"
+          ]
+         },
+         "ears": {
+          "type": "string",
+          "enum": [
+           "none",
+           "human",
+           "cat",
+           "dog_floppy",
+           "bear",
+           "rabbit",
+           "mouse",
+           "antenna"
+          ]
+         },
+         "hair": {
+          "type": "string",
+          "enum": [
+           "none",
+           "short",
+           "spiky",
+           "long",
+           "curly",
+           "bun",
+           "mohawk",
+           "ponytail"
+          ]
+         },
+         "hair_color": {
+          "type": "string",
+          "description": "colour as #RRGGBB"
+         },
+         "outfit": {
+          "type": "string",
+          "enum": [
+           "none",
+           "tshirt",
+           "hoodie",
+           "dress",
+           "suit",
+           "overalls",
+           "uniform",
+           "cape",
+           "sweater"
+          ]
+         },
+         "accessory": {
+          "type": "string",
+          "enum": [
+           "none",
+           "glasses",
+           "sunglasses",
+           "hat",
+           "cap",
+           "bow",
+           "headphones",
+           "scarf",
+           "crown",
+           "backpack"
+          ]
+         },
+         "tail": {
+          "type": "string",
+          "enum": [
+           "none",
+           "cat",
+           "dog",
+           "fox",
+           "rabbit",
+           "pig",
+           "devil"
+          ]
+         }
+        },
+        "required": [
+         "body_shape",
+         "head_shape",
+         "size",
+         "skin_color",
+         "primary_color",
+         "secondary_color",
+         "accent_color",
+         "eye_style",
+         "eyebrows",
+         "mouth_style",
+         "ears",
+         "hair",
+         "hair_color",
+         "outfit",
+         "accessory",
+         "tail"
+        ]
+       },
+       "voice": {
+        "type": "object",
+        "properties": {
+         "base": {
+          "type": "string",
+          "enum": [
+           "en_US-ryan-high"
+          ]
+         },
+         "pitch": {
+          "type": "number",
+          "description": "semitones up/down from the base voice, -6 to 6"
+         },
+         "speed": {
+          "type": "number",
+          "description": "speaking speed, 0.7 (slow) to 1.5 (fast)"
+         }
+        },
+        "required": [
+         "base",
+         "pitch",
+         "speed"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "species",
+       "personality",
+       "catchphrase",
+       "design",
+       "voice"
+      ]
+     },
+     "description": "characters to create; empty if the library cast is enough"
+    },
+    "cast": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "description": "character id"
+     },
+     "description": "every character who appears or speaks"
+    },
+    "beats": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "beat": {
+        "type": "string",
+        "enum": [
+         "hook",
+         "setup",
+         "escalation",
+         "twist",
+         "payoff",
+         "button"
+        ]
+       },
+       "summary": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "beat",
+       "summary"
+      ]
+     },
+     "description": "the story structure, in order"
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "speaker": {
+        "type": "string",
+        "description": "a cast character id, or 'narrator'"
+       },
+       "text": {
+        "type": "string",
+        "description": "what is said aloud; short, punchy"
+       },
+       "emotion": {
+        "type": "string",
+        "enum": [
+         "neutral",
+         "happy",
+         "laughing",
+         "excited",
+         "sad",
+         "crying",
+         "angry",
+         "furious",
+         "scared",
+         "surprised",
+         "shocked",
+         "confused",
+         "smug",
+         "embarrassed",
+         "bored",
+         "sleepy",
+         "disgusted",
+         "love",
+         "determined",
+         "sneaky"
+        ]
+       }
+      },
+      "required": [
+       "speaker",
+       "text",
+       "emotion"
+      ]
+     },
+     "description": "all dialogue in order"
+    },
+    "description": {
+     "type": "string",
+     "description": "YouTube description, 1-3 sentences"
+    },
+    "hashtags": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "description": "hashtag without spaces, e.g. #animation"
+     }
+    }
+   },
+   "required": [
+    "title",
+    "logline",
+    "trend_used",
+    "originality_note",
+    "new_characters",
+    "cast",
+    "beats",
+    "lines",
+    "description",
+    "hashtags"
+   ]
+  },
+  "shots": {
+   "type": "object",
+   "properties": {
+    "shots": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "description": {
+        "type": "string",
+        "description": "what the viewer sees, one sentence (used for the storyboard)"
+       },
+       "set": {
+        "type": "string",
+        "enum": [
+         "bedroom",
+         "living_room",
+         "kitchen",
+         "classroom",
+         "school_hallway",
+         "office",
+         "park",
+         "street",
+         "forest",
+         "beach",
+         "supermarket",
+         "gym",
+         "space",
+         "stage",
+         "backyard",
+         "restaurant",
+         "bus",
+         "castle",
+         "underwater",
+         "desert"
+        ]
+       },
+       "time_of_day": {
+        "type": "string",
+        "enum": [
+         "day",
+         "sunset",
+         "night"
+        ]
+       },
+       "duration": {
+        "type": "number",
+        "description": "seconds, 0.8 to 12"
+       },
+       "camera": {
+        "type": "object",
+        "properties": {
+         "size": {
+          "type": "string",
+          "enum": [
+           "wide",
+           "medium",
+           "close_up",
+           "extreme_close_up",
+           "two_shot",
+           "over_shoulder"
+          ]
+         },
+         "move": {
+          "type": "string",
+          "enum": [
+           "static",
+           "pan_left",
+           "pan_right",
+           "push_in",
+           "pull_out",
+           "tilt_up",
+           "tilt_down",
+           "shake",
+           "whip_pan"
+          ]
+         }
+        },
+        "required": [
+         "size",
+         "move"
+        ]
+       },
+       "transition_in": {
+        "type": "string",
+        "enum": [
+         "cut",
+         "fade",
+         "slide",
+         "whip",
+         "zoom",
+         "iris"
+        ]
+       },
+       "characters": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "cast character id"
+          },
+          "position": {
+           "type": "string",
+           "enum": [
+            "far_left",
+            "left",
+            "center",
+            "right",
+            "far_right"
+           ]
+          },
+          "facing": {
+           "type": "string",
+           "enum": [
+            "left",
+            "right",
+            "camera"
+           ]
+          },
+          "action": {
+           "type": "string",
+           "enum": [
+            "idle",
+            "talk",
+            "walk",
+            "run",
+            "jump",
+            "wave",
+            "point",
+            "shrug",
+            "facepalm",
+            "cheer",
+            "dance",
+            "laugh",
+            "cry",
+            "fall",
+            "sit",
+            "sleep",
+            "eat",
+            "think",
+            "gasp",
+            "celebrate",
+            "sneak",
+            "hide",
+            "spin",
+            "slip",
+            "panic"
+           ]
+          },
+          "expression": {
+           "type": "string",
+           "enum": [
+            "neutral",
+            "happy",
+            "laughing",
+            "excited",
+            "sad",
+            "crying",
+            "angry",
+            "furious",
+            "scared",
+            "surprised",
+            "shocked",
+            "confused",
+            "smug",
+            "embarrassed",
+            "bored",
+            "sleepy",
+            "disgusted",
+            "love",
+            "determined",
+            "sneaky"
+           ]
+          },
+          "enter": {
+           "type": "string",
+           "enum": [
+            "none",
+            "from_left",
+            "from_right",
+            "drop_in",
+            "pop_in"
+           ]
+          },
+          "exit": {
+           "type": "string",
+           "enum": [
+            "none",
+            "to_left",
+            "to_right",
+            "jump_out",
+            "pop_out"
+           ]
+          }
+         },
+         "required": [
+          "id",
+          "position",
+          "facing",
+          "action",
+          "expression",
+          "enter",
+          "exit"
+         ]
+        },
+        "description": "at most 4 characters on screen"
+       },
+       "dialogue": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "speaker": {
+           "type": "string",
+           "description": "a cast character id, or 'narrator'"
+          },
+          "text": {
+           "type": "string",
+           "description": "what is said aloud; short, punchy"
+          },
+          "emotion": {
+           "type": "string",
+           "enum": [
+            "neutral",
+            "happy",
+            "laughing",
+            "excited",
+            "sad",
+            "crying",
+            "angry",
+            "furious",
+            "scared",
+            "surprised",
+            "shocked",
+            "confused",
+            "smug",
+            "embarrassed",
+            "bored",
+            "sleepy",
+            "disgusted",
+            "love",
+            "determined",
+            "sneaky"
+           ]
+          }
+         },
+         "required": [
+          "speaker",
+          "text",
+          "emotion"
+         ]
+        },
+        "description": "lines spoken during this shot, in order"
+       },
+       "sfx": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "enum": [
+            "whoosh",
+            "ding",
+            "pop",
+            "riser",
+            "boing",
+            "thud",
+            "crash",
+            "sparkle",
+            "buzzer",
+            "record_scratch"
+           ]
+          },
+          "at": {
+           "type": "number",
+           "description": "seconds from the start of this shot"
+          }
+         },
+         "required": [
+          "name",
+          "at"
+         ]
+        }
+       },
+       "caption_emphasis": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "description": "a word or short phrase from this shot's dialogue to highlight"
+        }
+       }
+      },
+      "required": [
+       "description",
+       "set",
+       "time_of_day",
+       "duration",
+       "camera",
+       "transition_in",
+       "characters",
+       "dialogue",
+       "sfx",
+       "caption_emphasis"
+      ]
+     },
+     "description": "between 3 and 30 shots, in order"
+    }
+   },
+   "required": [
+    "shots"
+   ]
+  },
+  "trends": {
+   "type": "object",
+   "properties": {
+    "searched_the_web": {
+     "type": "boolean",
+     "description": "true only if you actually searched the web just now"
+    },
+    "trends": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "short name of the trend or format"
+       },
+       "format": {
+        "type": "string",
+        "description": "how videos in this trend are structured (the reusable part)"
+       },
+       "why_it_works": {
+        "type": "string",
+        "description": "why viewers watch, share or rewatch it"
+       },
+       "example_hook": {
+        "type": "string",
+        "description": "an ORIGINAL first line or first image for our own cartoon version"
+       },
+       "story_idea": {
+        "type": "string",
+        "description": "an original animated story idea using this format, 1-2 sentences"
+       },
+       "animation_fit": {
+        "type": "number",
+        "description": "1-10: how well it suits a simple 2D cartoon with talking characters"
+       },
+       "freshness": {
+        "type": "string",
+        "enum": [
+         "rising",
+         "peaking",
+         "evergreen",
+         "fading"
+        ]
+       },
+       "evidence": {
+        "type": "string",
+        "description": "where you saw it and when (or 'general knowledge' if you could not search)"
+       }
+      },
+      "required": [
+       "name",
+       "format",
+       "why_it_works",
+       "example_hook",
+       "story_idea",
+       "animation_fit",
+       "freshness",
+       "evidence"
+      ]
+     },
+     "description": "8-12 trends, best fit for animation first"
+    }
+   },
+   "required": [
+    "searched_the_web",
+    "trends"
+   ]
+  },
+  "character": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "short lowercase id, letters/digits/underscore, e.g. 'mango_cat'"
+    },
+    "name": {
+     "type": "string",
+     "description": "display name, original (not an existing cartoon or real person)"
+    },
+    "species": {
+     "type": "string",
+     "enum": [
+      "human",
+      "cat",
+      "dog",
+      "bird",
+      "bear",
+      "rabbit",
+      "fox",
+      "frog",
+      "mouse",
+      "pig",
+      "monster",
+      "robot",
+      "blob",
+      "alien"
+     ]
+    },
+    "personality": {
+     "type": "string",
+     "description": "one or two sentences: how they think, talk and react"
+    },
+    "catchphrase": {
+     "type": "string",
+     "description": "a short original line they often say, or empty string"
+    },
+    "design": {
+     "type": "object",
+     "properties": {
+      "body_shape": {
+       "type": "string",
+       "enum": [
+        "round",
+        "tall",
+        "short",
+        "square",
+        "pear",
+        "bean"
+       ]
+      },
+      "head_shape": {
+       "type": "string",
+       "enum": [
+        "round",
+        "oval",
+        "square",
+        "triangle",
+        "bean"
+       ]
+      },
+      "size": {
+       "type": "string",
+       "enum": [
+        "small",
+        "medium",
+        "large"
+       ]
+      },
+      "skin_color": {
+       "type": "string",
+       "description": "colour as #RRGGBB (fur/skin/metal)"
+      },
+      "primary_color": {
+       "type": "string",
+       "description": "colour as #RRGGBB (main outfit colour)"
+      },
+      "secondary_color": {
+       "type": "string",
+       "description": "colour as #RRGGBB"
+      },
+      "accent_color": {
+       "type": "string",
+       "description": "colour as #RRGGBB"
+      },
+      "eye_style": {
+       "type": "string",
+       "enum": [
+        "dot",
+        "round",
+        "big_cartoon",
+        "sleepy",
+        "angry",
+        "sparkly"
+       ]
+      },
+      "eyebrows": {
+       "type": "string",
+       "enum": [
+        "none",
+        "thin",
+        "thick",
+        "unibrow"
+       ]
+      },
+      "mouth_style": {
+       "type": "string",
+       "enum": [
+        "simple",
+        "wide",
+        "toothy",
+        "beak",
+        "snout"
+       ]
+      },
+      "ears": {
+       "type": "string",
+       "enum": [
+        "none",
+        "human",
+        "cat",
+        "dog_floppy",
+        "bear",
+        "rabbit",
+        "mouse",
+        "antenna"
+       ]
+      },
+      "hair": {
+       "type": "string",
+       "enum": [
+        "none",
+        "short",
+        "spiky",
+        "long",
+        "curly",
+        "bun",
+        "mohawk",
+        "ponytail"
+       ]
+      },
+      "hair_color": {
+       "type": "string",
+       "description": "colour as #RRGGBB"
+      },
+      "outfit": {
+       "type": "string",
+       "enum": [
+        "none",
+        "tshirt",
+        "hoodie",
+        "dress",
+        "suit",
+        "overalls",
+        "uniform",
+        "cape",
+        "sweater"
+       ]
+      },
+      "accessory": {
+       "type": "string",
+       "enum": [
+        "none",
+        "glasses",
+        "sunglasses",
+        "hat",
+        "cap",
+        "bow",
+        "headphones",
+        "scarf",
+        "crown",
+        "backpack"
+       ]
+      },
+      "tail": {
+       "type": "string",
+       "enum": [
+        "none",
+        "cat",
+        "dog",
+        "fox",
+        "rabbit",
+        "pig",
+        "devil"
+       ]
+      }
+     },
+     "required": [
+      "body_shape",
+      "head_shape",
+      "size",
+      "skin_color",
+      "primary_color",
+      "secondary_color",
+      "accent_color",
+      "eye_style",
+      "eyebrows",
+      "mouth_style",
+      "ears",
+      "hair",
+      "hair_color",
+      "outfit",
+      "accessory",
+      "tail"
+     ]
+    },
+    "voice": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "string",
+       "enum": [
+        "en_US-ryan-high"
+       ]
+      },
+      "pitch": {
+       "type": "number",
+       "description": "semitones up/down from the base voice, -6 to 6"
+      },
+      "speed": {
+       "type": "number",
+       "description": "speaking speed, 0.7 (slow) to 1.5 (fast)"
+      }
+     },
+     "required": [
+      "base",
+      "pitch",
+      "speed"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "species",
+    "personality",
+    "catchphrase",
+    "design",
+    "voice"
+   ]
+  }
+ },
+ "limits": {
+  "MIN_SECONDS": 10.0,
+  "MAX_SECONDS": 90.0,
+  "MIN_SHOT": 0.8,
+  "MAX_SHOT": 12.0,
+  "MAX_SHOTS": 30,
+  "MAX_CAST_IN_SHOT": 4,
+  "MAX_CAST": 6,
+  "WORDS_PER_SECOND_MAX": 4.2,
+  "WORDS_PER_SECOND_WARN": 3.2,
+  "NARRATOR": "narrator"
+ }
+}

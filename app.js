@@ -1,0 +1,391 @@
+"use strict";
+/* Animation Studio: phone app.
+ * Data lives in your PRIVATE GitHub repo (characters/, projects/, jobs/, status/, trends.json);
+ * renders run there with GitHub Actions. Your access key is kept only in this browser's storage
+ * on this phone and is sent only to api.github.com. */
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const page = () => $("#page");
+const KEY = "animstudio.cfg";
+let KIT = null, TIMER = null;
+
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`; el.textContent = msg; $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), kind === "bad" ? 7000 : 3500);
+}
+const ago = (ts) => { if (!ts) return ""; const d = Date.now() / 1000 - ts; if (d < 60) return "just now"; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return `${Math.floor(d / 86400)} d ago`; };
+
+// ------------------------------------------------------------------ settings (this phone only)
+function cfg() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+function saveCfg(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
+
+// ------------------------------------------------------------------ GitHub API
+class GHError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+
+async function gh(path, { method = "GET", body, accept } = {}) {
+  const c = cfg();
+  if (!c.token) throw new GHError("Add your GitHub access key in Settings first.", 0);
+  const r = await fetch("https://api.github.com" + path, {
+    method, cache: "no-store", referrerPolicy: "no-referrer",
+    headers: { Authorization: `Bearer ${c.token}`, Accept: accept || "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+      ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) {
+    let msg = `GitHub said ${r.status}`;
+    try { msg += ": " + (await r.json()).message; } catch { /* ignore */ }
+    if (r.status === 401) msg = "GitHub rejected the access key (expired or wrong?). Update it in Settings.";
+    if (r.status === 403) msg += " (check the key's permissions: Contents read & write, Actions read)";
+    throw new GHError(msg, r.status);
+  }
+  return r.status === 204 ? {} : (accept && accept !== "application/vnd.github+json" ? r : r.json());
+}
+const repoPath = () => { const c = cfg(); return `/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`; };
+
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str); let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64decode(b64) { return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0))); }
+
+async function readJSON(path) {
+  const r = await gh(`${repoPath()}/contents/${path}`);
+  if (!r || Array.isArray(r)) return null;
+  return { data: JSON.parse(b64decode(r.content)), sha: r.sha };
+}
+async function writeJSON(path, data, message, sha) {
+  if (sha === undefined) { const cur = await gh(`${repoPath()}/contents/${path}`); sha = cur && !Array.isArray(cur) ? cur.sha : null; }
+  return gh(`${repoPath()}/contents/${path}`, { method: "PUT",
+    body: { message, content: b64encode(JSON.stringify(data, null, 1) + "\n"), ...(sha ? { sha } : {}) } });
+}
+async function listDir(path) { const r = await gh(`${repoPath()}/contents/${path}`); return Array.isArray(r) ? r.filter((f) => f.name.endsWith(".json")) : []; }
+
+async function characters() {
+  const files = await listDir("characters");
+  const all = await Promise.all(files.map((f) => readJSON(f.path).then((x) => x && x.data).catch(() => null)));
+  const out = {}; for (const c of all) if (c && c.id) out[c.id] = c; return out;
+}
+
+// ------------------------------------------------------------------ prompts (same text as the desktop app)
+async function kit() { if (!KIT) { const r = await fetch("kit.json", { cache: "no-cache" }); KIT = await r.json(); } return KIT; }
+const fmtNum = (n) => String(+(+n).toFixed(4));
+function buildPrompt(system, task, schema) {
+  const bar = "------------------------------------------------------------";
+  return `${system}\n\n${bar}\nYOUR TASK\n${bar}\n${task}\n\n${bar}\nHOW TO REPLY (important)\n${bar}\n` +
+    "Reply with ONLY one JSON object: no explanation before or after it, and no comments inside it.\n" +
+    "It must match this JSON Schema exactly (every listed field is required; use only the allowed\n" +
+    "values where a list of allowed values (\"enum\") is given):\n\n" + JSON.stringify(schema, null, 1) + "\n";
+}
+function fill(task, vars) {
+  let t = task;
+  const notes = (vars.NOTES || "").trim();
+  t = notes ? t.replace("[[NOTES]]", notes) : t.replace(KIT.notes_header + "[[NOTES]]", "").replace("[[NOTES]]", "");
+  for (const [k, v] of Object.entries(vars)) if (k !== "NOTES") t = t.split(`[[${k}]]`).join(v);
+  return t;
+}
+function libraryText(lib) {
+  const cs = Object.values(lib);
+  return cs.length ? cs.map((c) => `- ${c.id}: ${c.name}, a ${c.design.size} ${c.species}. ${c.personality}`).join("\n") : KIT.empty_library;
+}
+function castText(cast) { return Object.values(cast).map((c) => `- ${c.id} (${c.name}, ${c.design.size} ${c.species}): ${c.personality}`).join("\n"); }
+
+// ------------------------------------------------------------------ reply checking (mirrors the desktop checker)
+function parseReply(text) {
+  text = (text || "").trim().replace(/^﻿/, "");
+  if (!text) throw new Error("The pasted reply is empty.");
+  const cands = [text];
+  for (const m of text.matchAll(/```(?:json|JSON)?\s*([\s\S]*?)```/g)) cands.push(m[1].trim());
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a !== -1 && b > a) cands.push(text.slice(a, b + 1));
+  for (const c of [...cands]) cands.push(c.replace(/[“”]/g, '"'));
+  for (const c of cands) { try { const o = JSON.parse(c); if (o && typeof o === "object" && !Array.isArray(o)) return o; } catch { /* next */ } }
+  throw new Error("Couldn't find a valid JSON object in the reply. Copy the AI's whole answer, or ask it to reply with only the JSON.");
+}
+function validate(obj, schema, path = "reply", problems = []) {
+  const bad = (m) => { if (problems.length < 15) problems.push(`${path}: ${m}`); };
+  const t = schema.type;
+  const typeOk = { object: (v) => v && typeof v === "object" && !Array.isArray(v), array: Array.isArray, string: (v) => typeof v === "string",
+    boolean: (v) => typeof v === "boolean", number: (v) => typeof v === "number" && isFinite(v), integer: (v) => Number.isInteger(v) };
+  if (t && typeOk[t] && !typeOk[t](obj)) { bad(`expected ${t}`); return null; }
+  if (schema.enum) {
+    const m = typeof obj === "string" ? schema.enum.find((e) => e.toLowerCase() === obj.trim().toLowerCase()) : undefined;
+    if (m !== undefined) return m;
+    bad(`${JSON.stringify(obj)} is not one of the allowed values ${JSON.stringify(schema.enum)}`); return null;
+  }
+  if (t === "object") {
+    const out = {};
+    for (const k of schema.required || []) if (!(k in obj)) bad(`missing required field '${k}'`);
+    for (const [k, sub] of Object.entries(schema.properties || {})) if (k in obj) out[k] = validate(obj[k], sub, `${path}.${k}`, problems);
+    return out;
+  }
+  if (t === "array") return obj.map((x, i) => validate(x, schema.items || {}, `${path}[${i}]`, problems));
+  return obj;
+}
+function checkReply(text, schema) {
+  const problems = []; const clean = validate(parseReply(text), schema, "reply", problems);
+  if (problems.length) throw new Error("The reply doesn't match the required format, so nothing was saved. Paste these problems back to the AI:\n• " + problems.join("\n• "));
+  return clean;
+}
+const slug = (s, fb = "character") => { let x = String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); if (!x || !/^[a-z]/.test(x)) x = `${fb}_${x}`.replace(/_+$/, ""); return x.slice(0, 32).replace(/_+$/, "") || fb; };
+const words = (t) => (String(t || "").match(/[A-Za-z0-9']+/g) || []).length;
+
+function checkStory(story, lib) {
+  const L = KIT.limits, errs = [];
+  for (const c of story.new_characters || []) {
+    if (!/^[a-z][a-z0-9_]{1,31}$/.test(c.id)) errs.push(`new character id '${c.id}' is not valid`);
+    for (const k of ["skin_color", "primary_color", "secondary_color", "accent_color", "hair_color"]) {
+      const v = String(c.design[k] || "").trim(); if (!/^#[0-9a-fA-F]{6}$/.test(v)) errs.push(`${c.id}.${k}: '${v}' is not a #RRGGBB colour`); else c.design[k] = v.toLowerCase();
+    }
+    for (const [k, lo, hi] of [["pitch", -6, 6], ["speed", 0.7, 1.5]]) c.voice[k] = Math.min(hi, Math.max(lo, +c.voice[k] || 0));
+  }
+  const known = new Set([...Object.keys(lib), ...(story.new_characters || []).map((c) => c.id)]);
+  if (!story.cast.length) errs.push("the cast is empty");
+  if (story.cast.length > L.MAX_CAST) errs.push(`at most ${L.MAX_CAST} characters in the cast`);
+  for (const c of story.cast) if (!known.has(c)) errs.push(`cast: '${c}' is not in the library or new_characters`);
+  const ok = new Set([...story.cast, L.NARRATOR]);
+  story.lines.forEach((l, i) => { if (!ok.has(l.speaker)) errs.push(`lines[${i}]: speaker '${l.speaker}' is not in the cast`); if (!String(l.text).trim()) errs.push(`lines[${i}] is empty`); });
+  if (!story.lines.length) errs.push("the story has no dialogue");
+  if (!String(story.title).trim()) errs.push("the title is empty");
+  return errs;
+}
+function checkShots(shots, story) {
+  const L = KIT.limits, errs = [], cast = new Set(story.cast), speakers = new Set([...story.cast, L.NARRATOR]);
+  const items = shots.shots || [];
+  if (items.length < 3) errs.push("at least 3 shots are needed");
+  if (items.length > L.MAX_SHOTS) errs.push(`at most ${L.MAX_SHOTS} shots`);
+  let total = 0;
+  items.forEach((s, i) => {
+    const d = +s.duration;
+    if (!(d >= L.MIN_SHOT && d <= L.MAX_SHOT)) errs.push(`shot ${i + 1}: duration must be ${L.MIN_SHOT}-${L.MAX_SHOT} s`); else total += d;
+    if (s.characters.length > L.MAX_CAST_IN_SHOT) errs.push(`shot ${i + 1}: at most ${L.MAX_CAST_IN_SHOT} characters`);
+    const pos = new Set();
+    for (const p of s.characters) { if (!cast.has(p.id)) errs.push(`shot ${i + 1}: '${p.id}' is not in the cast`); if (pos.has(p.position)) errs.push(`shot ${i + 1}: two characters share '${p.position}'`); pos.add(p.position); }
+    let w = 0; for (const l of s.dialogue) { if (!speakers.has(l.speaker)) errs.push(`shot ${i + 1}: speaker '${l.speaker}' is not in the cast`); w += words(l.text); }
+    if (d && w / d > L.WORDS_PER_SECOND_MAX) errs.push(`shot ${i + 1}: ${w} words can't be spoken in ${d} s`);
+    for (const fx of s.sfx) if (d && (fx.at < 0 || fx.at > d)) errs.push(`shot ${i + 1}: a sound effect is outside the shot`);
+  });
+  if (!errs.length && (total < L.MIN_SECONDS || total > L.MAX_SECONDS)) errs.push(`total length ${total.toFixed(1)} s must be ${L.MIN_SECONDS}-${L.MAX_SECONDS} s`);
+  return errs;
+}
+
+// ------------------------------------------------------------------ shared UI: copy & paste AI step
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* fallback */ }
+  const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch { /* ignore */ } ta.remove(); return ok;
+}
+function aiStep(el, { id, prompt, onImport, label }) {
+  el.insertAdjacentHTML("beforeend", `<div class="notice small">Free, no key: <b>1</b> copy the prompt, <b>2</b> paste it into a new chat on Claude.ai, ChatGPT or similar, <b>3</b> copy the AI's whole reply back here.</div>
+    <div class="row"><button class="btn primary" id="${id}-copy">1 · Copy prompt</button></div>
+    <label>2 · Paste the AI's reply</label><textarea id="${id}-reply" class="mono" rows="6" placeholder='{ ... }'></textarea>
+    <div id="${id}-err"></div><div class="row" style="margin-top:10px"><button class="btn" id="${id}-imp">3 · ${h(label || "Check & save")}</button></div>`);
+  $(`#${id}-copy`, el).onclick = async () => { const p = await prompt(); toast((await copyText(p)) ? "Prompt copied: paste it into the AI chat" : "Couldn't copy; long-press to select instead", "ok"); };
+  $(`#${id}-imp`, el).onclick = async () => {
+    const err = $(`#${id}-err`, el); err.innerHTML = ""; const btn = $(`#${id}-imp`, el); btn.disabled = true;
+    try { await onImport($(`#${id}-reply`, el).value); }
+    catch (e) { err.innerHTML = `<div class="notice bad" style="white-space:pre-wrap">${h(e.message)}</div>`; }
+    finally { btn.disabled = false; }
+  };
+}
+
+// ------------------------------------------------------------------ pages
+async function pgSettings() {
+  const c = cfg();
+  page().innerHTML = `<h1>Settings</h1>
+  <div class="card"><h2>Your private GitHub repo</h2>
+    <label>GitHub username</label><input id="s-owner" autocapitalize="off" autocorrect="off" value="${h(c.owner || "")}">
+    <label>Repository</label><input id="s-repo" autocapitalize="off" autocorrect="off" value="${h(c.repo || "shorts-studio-cloud")}">
+    <label>Access key (fine-grained personal access token)</label><input id="s-token" type="password" autocomplete="off" placeholder="${c.token ? "saved on this phone (leave blank to keep)" : "github_pat_…"}">
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="s-save">Save &amp; test</button>${c.token ? `<button class="btn" id="s-forget">Forget key</button>` : ""}</div>
+    <div id="s-out"></div></div>
+  <div class="card"><h2>How to make the access key</h2><ol class="steps small">
+    <li>On github.com: your photo → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+    <li>Name it "Animation Studio phone". Expiration: 90 days.</li>
+    <li>Repository access: <b>Only select repositories</b> → <b>shorts-studio-cloud</b> only.</li>
+    <li>Permissions → Repository: <b>Contents: Read and write</b>, <b>Actions: Read-only</b>. Leave everything else as "No access".</li>
+    <li>Generate, copy it, paste it above, Save. It stays only in this phone's browser.</li></ol>
+    <p class="small muted">The key is only ever sent to api.github.com. If the phone is lost, delete the key on github.com (same page) and nothing else is exposed.</p></div>`;
+  $("#s-save").onclick = async () => {
+    const n = { owner: $("#s-owner").value.trim(), repo: $("#s-repo").value.trim(), token: $("#s-token").value.trim() || c.token };
+    const out = $("#s-out");
+    if (!n.owner || !n.repo || !n.token) { out.innerHTML = `<div class="notice bad">Fill in all three.</div>`; return; }
+    const prev = cfg(); saveCfg(n);
+    try {
+      const r = await gh(repoPath());
+      if (!r) throw new GHError("Repository not found, or the key can't see it (check 'Only select repositories').", 404);
+      if (!r.private) { saveCfg(prev); out.innerHTML = `<div class="notice bad"><b>This repository is public.</b> Make it private on github.com (Settings → General → Danger Zone) before using it; nothing was saved.</div>`; return; }
+      if (!r.permissions || !r.permissions.push) throw new GHError("The key can read but not write. Give it Contents: Read and write.", 403);
+      saveCfg({ ...n, branch: r.default_branch });
+      out.innerHTML = `<div class="notice ok">Connected to <b>${h(r.full_name)}</b> (private) ✓</div>`;
+    } catch (e) { saveCfg(prev.token ? prev : { owner: n.owner, repo: n.repo }); out.innerHTML = `<div class="notice bad">${h(e.message)}</div>`; }
+  };
+  if ($("#s-forget")) $("#s-forget").onclick = () => { const x = cfg(); delete x.token; saveCfg(x); toast("Key removed from this phone", "ok"); route(); };
+}
+
+async function pgHome() {
+  if (!cfg().token) { location.hash = "#/settings"; return; }
+  page().innerHTML = `<h1>Your animated Shorts</h1>
+    <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/new">＋ New Short</a><a class="btn" href="#/trends">Viral trends</a></div>
+    <div class="card"><h2>Projects</h2><div id="h-list" class="list"><p class="muted">Loading…</p></div></div>
+    <div class="card"><h2>Characters</h2><div id="h-chars" class="muted small">Loading…</div></div>`;
+  const [files, lib] = await Promise.all([listDir("projects"), characters()]);
+  const projs = (await Promise.all(files.map((f) => readJSON(f.path).then((x) => x && x.data).catch(() => null)))).filter(Boolean)
+    .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+  $("#h-list").innerHTML = projs.length ? projs.map((p) => `<a class="li" href="#/p/${h(p.id)}"><b>${h((p.story && p.story.title) || p.trend.slice(0, 70))}</b><div class="small muted">${h(p.status)} · ${ago(p.updated_at)}</div></a>`).join("")
+    : `<p class="muted">No projects yet. Tap “New Short”.</p>`;
+  const cs = Object.values(lib);
+  $("#h-chars").innerHTML = cs.length ? cs.map((c) => `<span class="chip">${h(c.name)} · ${h(c.species)}</span>`).join("") : "None yet: the AI designs them in your first story.";
+}
+
+async function pgNew(params) {
+  const lib = await characters();
+  const cs = Object.values(lib);
+  page().innerHTML = `<h1>New animated Short</h1><div class="card">
+    <label>Trend or story idea</label><textarea id="n-trend" rows="4" placeholder="e.g. 'POV: you said one more episode' or: a pet who thinks it's a chef">${h(params.get("trend") || "")}</textarea>
+    <label>Length</label><select id="n-len">${[15, 20, 30, 45, 60].map((s) => `<option value="${s}" ${s === 30 ? "selected" : ""}>${s} seconds</option>`).join("")}</select>
+    ${cs.length ? `<label>Cast from your library (optional)</label><div>${cs.map((c) => `<label class="chip"><input type="checkbox" class="n-cast" value="${h(c.id)}" style="width:auto"> ${h(c.name)}</label>`).join("")}</div>` : ""}
+    <label>Notes for the AI (optional)</label><input id="n-notes">
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="n-go">Create</button></div></div>`;
+  $("#n-go").onclick = async () => {
+    const trend = $("#n-trend").value.trim(); if (!trend) { toast("Describe the trend or idea first", "bad"); return; }
+    const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const id = `p${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}_${Math.random().toString(16).slice(2, 6)}`;
+    const now = Date.now() / 1000;
+    const p = { id, format: 1, created_at: now, updated_at: now, trend, target_seconds: +$("#n-len").value, wanted_cast: $$(".n-cast:checked").map((x) => x.value),
+      notes: $("#n-notes").value.trim(), status: "draft", story: null, shots: null, warnings: { story: [], shots: [] } };
+    $("#n-go").disabled = true;
+    try { await writeJSON(`projects/${id}.json`, p, `new project ${id}`, null); location.hash = `#/p/${id}`; }
+    catch (e) { toast(e.message, "bad"); $("#n-go").disabled = false; }
+  };
+}
+
+async function pgProject(id) {
+  clearInterval(TIMER);
+  await kit();
+  const [pr, lib, st] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`)]);
+  if (!pr) { page().innerHTML = `<div class="notice bad">Project not found.</div>`; return; }
+  const p = pr.data, story = p.story, shots = p.shots && p.shots.shots;
+  const name = (c) => c === KIT.limits.NARRATOR ? "Narrator" : (lib[c] || {}).name || c;
+  const save = async (msg) => { p.updated_at = Date.now() / 1000; const r = await writeJSON(`projects/${id}.json`, p, msg); pr.sha = r.content.sha; };
+  page().innerHTML = `<p><a href="#/">← All projects</a></p><h1>${h(story ? story.title : "New Short")}</h1><p class="small muted">${h(p.trend)}</p>
+    <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
+    <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)} <span class="muted">(${h(s.set)}, ${h(s.camera.size)}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
+    <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>`;
+
+  if ($("#s-ai")) aiStep($("#s-ai"), { id: "st", prompt: async () => {
+    const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;
+    return buildPrompt(KIT.system, fill(KIT.tasks.story, { TREND: p.trend, TARGET: fmtNum(p.target_seconds), LIBRARY: libraryText(lib), CAST: want, NOTES: p.notes }), KIT.schemas.story);
+  }, onImport: async (text) => {
+    if (story && !confirm("Replace the story? The shot list is cleared (old versions stay in the repo's history).")) return;
+    const s = checkReply(text, KIT.schemas.story);
+    const remap = {};
+    for (const c of s.new_characters) { const orig = c.id; let cid = slug(orig || c.name); if (lib[cid]) { let n = 2; while (lib[`${cid.slice(0, 29)}_${n}`]) n++; cid = `${cid.slice(0, 29)}_${n}`; } c.id = cid; if (cid !== orig) remap[orig] = cid; }
+    s.cast = s.cast.map((x) => remap[x] || x); s.lines.forEach((l) => { l.speaker = remap[l.speaker] || l.speaker; });
+    const errs = checkStory(s, lib); if (errs.length) throw new Error("This story can't be animated as written, so nothing was saved:\n• " + errs.join("\n• "));
+    for (const c of s.new_characters) await writeJSON(`characters/${c.id}.json`, { ...c, format: 1, created_at: Date.now() / 1000 }, `new character ${c.id}`, null);
+    p.story = s; p.shots = null; p.status = "story_ready"; await save("story"); toast("Story saved", "ok"); pgProject(id);
+  } });
+  if ($("#sh-ai")) aiStep($("#sh-ai"), { id: "sh", prompt: async () => {
+    const cast = {}; for (const c of story.cast) if (lib[c]) cast[c] = lib[c];
+    const sv = { title: story.title, logline: story.logline, beats: story.beats, lines: story.lines };
+    return buildPrompt(KIT.system, fill(KIT.tasks.shots, { STORY: JSON.stringify(sv, null, 1), CAST: castText(cast), TARGET: fmtNum(p.target_seconds), NOTES: p.notes }), KIT.schemas.shots);
+  }, onImport: async (text) => {
+    if (shots && !confirm("Replace the shot list? (Old versions stay in the repo's history.)")) return;
+    const s = checkReply(text, KIT.schemas.shots);
+    const errs = checkShots(s, story); if (errs.length) throw new Error("This shot list can't be animated as written, so nothing was saved:\n• " + errs.join("\n• "));
+    p.shots = s; p.status = "shots_ready"; await save("shot list"); toast("Shot list saved", "ok"); pgProject(id);
+  } });
+
+  if (shots) {
+    const go = async (preview) => {
+      const cast = {}; for (const c of story.cast) if (lib[c]) cast[c] = lib[c];
+      const bundle = { id, format: 1, trend: p.trend, target_seconds: p.target_seconds, story, shots: p.shots, characters: cast,
+        render: { preview, requested_at: Date.now() / 1000 } };
+      $("#r-prev").disabled = $("#r-final").disabled = true;
+      try {
+        await writeJSON(`status/${id}.json`, { job: id, state: "queued", preview, updated_at: Date.now() / 1000 }, `queue ${id}`);
+        await writeJSON(`jobs/${id}.json`, bundle, `render ${id}${preview ? " (preview)" : ""}`);
+        toast("Sent to the cloud: rendering starts in a moment", "ok"); watch(id);
+      } catch (e) { toast(e.message, "bad"); $("#r-prev").disabled = $("#r-final").disabled = false; }
+    };
+    $("#r-prev").onclick = () => go(true); $("#r-final").onclick = () => go(false);
+    showStatus(id, st && st.data);
+    if (st && ["queued", "checking", "rendering"].includes(st.data.state)) watch(id);
+  }
+}
+
+function showStatus(id, s) {
+  const el = $("#r-status"); if (!el) return;
+  if (!s) { el.innerHTML = `<p class="small muted">Start with a quick preview; it takes a few minutes in the cloud.</p>`; return; }
+  const chip = { done: "ok", failed: "bad" }[s.state] || "run";
+  el.innerHTML = `<p><span class="chip ${chip}">${h(s.state)}</span> ${s.preview ? "preview" : "final"} · ${ago(s.updated_at)} ${s.run_url ? `· <a href="${h(s.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>
+    ${(s.errors || []).length ? `<div class="notice bad small">${s.errors.map(h).join("<br>")}</div>` : ""}
+    ${s.state === "done" ? `<div class="row"><button class="btn primary" id="r-play">Play here</button>${s.release_url ? `<a class="btn" href="${h(s.release_url)}" target="_blank" rel="noopener">Open / download on GitHub</a>` : ""}</div><div id="r-video"></div>
+      <details class="small"><summary>Edit log</summary>${(s.log || []).map((x) => `<div>• ${h(x)}</div>`).join("")}</details>` : ""}`;
+  const pb = $("#r-play");
+  if (pb) pb.onclick = async () => {
+    pb.disabled = true; pb.textContent = "Loading…";
+    try {
+      const r = await gh(s.asset_api_url.replace("https://api.github.com", ""), { accept: "application/octet-stream" });
+      if (!r || !r.ok) throw new Error("download failed");
+      const url = URL.createObjectURL(await r.blob());
+      $("#r-video").innerHTML = `<video controls playsinline src="${url}"></video>`;
+      pb.textContent = "Playing below";
+    } catch { pb.disabled = false; pb.textContent = "Play here"; toast("Couldn't load it in the app; use “Open / download on GitHub” instead.", "bad"); }
+  };
+}
+
+function watch(id) {
+  clearInterval(TIMER);
+  TIMER = setInterval(async () => {
+    if (!location.hash.startsWith(`#/p/${id}`)) { clearInterval(TIMER); return; }
+    try {
+      const st = await readJSON(`status/${id}.json`);
+      if (st) showStatus(id, st.data);
+      if (st && ["done", "failed"].includes(st.data.state)) { clearInterval(TIMER); toast(st.data.state === "done" ? "Your video is ready!" : "The render failed; see the reasons", st.data.state === "done" ? "ok" : "bad"); pgProject(id); }
+    } catch { /* keep trying */ }
+  }, 15000);
+}
+
+async function pgTrends() {
+  await kit();
+  const cur = await readJSON("trends.json");
+  const t = cur ? cur.data : { trends: [] };
+  page().innerHTML = `<p><a href="#/">← Home</a></p><h1>Viral trends</h1>
+    <div class="card"><h2>Research with AI</h2><label>Focus (optional)</label><input id="t-focus" placeholder="e.g. pets, school, gaming"><div id="t-ai" style="margin-top:8px"></div></div>
+    <div class="card"><h2>Latest research</h2>${t.trends.length ? `<p class="small muted">${t.searched_the_web ? "web-searched" : "from AI knowledge"} · ${ago(t.updated_at)}</p>${t.trends.map((x, i) => `<div class="li" style="margin-bottom:8px"><b>${h(x.name)}</b> <span class="chip">${h(x.freshness)}</span> <span class="chip">fit ${Math.round(x.animation_fit)}/10</span><div class="small muted">${h(x.format)}</div><div class="small"><b>Idea:</b> ${h(x.story_idea)}</div><div class="row" style="margin-top:8px"><button class="btn" data-use="${i}">Use this</button></div></div>`).join("")}` : `<p class="muted">No research yet.</p>`}</div>`;
+  aiStep($("#t-ai"), { id: "tr", label: "Check & save trends", prompt: async () => buildPrompt(KIT.system, fill(KIT.tasks.trends, { FOCUS: $("#t-focus").value.trim() || "anything that fits short, funny, relatable cartoons for a broad audience" }), KIT.schemas.trends),
+    onImport: async (text) => {
+      const d = checkReply(text, KIT.schemas.trends);
+      const items = d.trends.filter((x) => String(x.name).trim()).map((x) => ({ ...x, animation_fit: Math.min(10, Math.max(1, +x.animation_fit || 5)) })).sort((a, b) => b.animation_fit - a.animation_fit).slice(0, 15);
+      if (!items.length) throw new Error("The reply has no trends in it.");
+      await writeJSON("trends.json", { trends: items, searched_the_web: !!d.searched_the_web, updated_at: Date.now() / 1000 }, "trend research", cur ? cur.sha : null);
+      toast(`${items.length} trends saved${d.searched_the_web ? "" : " (the AI couldn't search the web)"}`, "ok"); pgTrends();
+    } });
+  $$("[data-use]").forEach((b) => b.onclick = () => { const x = t.trends[+b.dataset.use]; location.hash = `#/new?trend=${encodeURIComponent(`${x.name}: ${x.format}\nIdea: ${x.story_idea}\nHook: ${x.example_hook}`)}`; });
+}
+
+// ------------------------------------------------------------------ router
+async function route() {
+  clearInterval(TIMER);
+  const [path, q] = (location.hash.replace(/^#\/?/, "") || "").split("?");
+  const [name, id] = path.split("/");
+  const params = new URLSearchParams(q || "");
+  window.scrollTo(0, 0);
+  try {
+    if (name === "settings") return await pgSettings();
+    if (!cfg().token) return await pgSettings();
+    await kit();
+    if (name === "new") return await pgNew(params);
+    if (name === "p" && id) return await pgProject(id);
+    if (name === "trends") return await pgTrends();
+    return await pgHome();
+  } catch (e) { page().innerHTML = `<div class="notice bad">${h(e.message)}</div><p><a href="#/settings">Settings</a></p>`; }
+}
+window.addEventListener("hashchange", route);
+route();
