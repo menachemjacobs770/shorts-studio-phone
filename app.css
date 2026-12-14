@@ -39,3 +39,6 @@ video { width: 100%; border-radius: 14px; background: #000; margin-top: 10px; }
 .toast { background: #000; color: #fff; padding: 10px 14px; border-radius: 12px; max-width: 90%; font-size: 14px; }
 .toast.bad { background: #7a1f1f; } .toast.ok { background: #145c3d; }
 details summary { cursor: pointer; color: var(--muted); }
+
+.help { overflow-wrap: anywhere; }
+.help h2 { margin-top: 18px; }

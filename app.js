@@ -455,6 +455,30 @@ async function pgTrends() {
 }
 
 // ------------------------------------------------------------------ router
+// ------------------------------------------------------------------ help (docs/IPHONE.md, rendered simply)
+function md(text) {
+  const inline = (t) => h(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/(https:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  let out = "", list = null, para = [];
+  const flush = () => { if (para.length) out += `<p>${inline(para.join(" "))}</p>`; para = []; if (list) { out += `</${list}>`; list = null; } };
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd(), m = line.match(/^\s*(?:(\d+)\.|[-*])\s+(.*)$/);
+    if (!line.trim()) { flush(); continue; }
+    if (/^#{1,3} /.test(line)) { flush(); const n = line.match(/^#+/)[0].length; out += `<h${n + 1}>${inline(line.replace(/^#+ /, ""))}</h${n + 1}>`; continue; }
+    if (m) { if (para.length) { out += `<p>${inline(para.join(" "))}</p>`; para = []; } const kind = m[1] ? "ol" : "ul";
+      if (list !== kind) { if (list) out += `</${list}>`; out += `<${kind} class="steps small">`; list = kind; } out += `<li>${inline(m[2])}</li>`; continue; }
+    if (list && /^\s+\S/.test(raw)) { out = out.replace(/<\/li>$/, " " + inline(line.trim()) + "</li>"); continue; }
+    para.push(line.trim());
+  }
+  flush();
+  return out;
+}
+
+async function pgHelp() {
+  const r = await fetch("help.md", { cache: "no-cache" });
+  page().innerHTML = `<p><a href="#/">← Home</a></p><div class="card help">${md(await r.text())}</div>`;
+}
+
 async function route() {
   clearInterval(TIMER);
   const [path, q] = (location.hash.replace(/^#\/?/, "") || "").split("?");
@@ -463,6 +487,7 @@ async function route() {
   window.scrollTo(0, 0);
   try {
     if (name === "settings") return await pgSettings();
+    if (name === "help") return await pgHelp();
     if (!cfg().token) return await pgSettings();
     await kit();
     if (name === "new") return await pgNew(params);
