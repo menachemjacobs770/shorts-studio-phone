@@ -300,12 +300,15 @@ function aiCard(p) {
 
 function showAI(r) {
   const el = $("#ai-status"); if (!el) return false;
+  // a run that stopped without reporting (very rare now) shouldn't look busy forever
+  if (r && ["queued", "thinking"].includes(r.state) && r.updated_at && Date.now() / 1000 - r.updated_at > 100 * 60)
+    r = { ...r, state: "failed", error: "The cloud run stopped without finishing (no news for over 100 minutes)" };
   const busy = r && ["queued", "thinking"].includes(r.state);
   if ($("#ai-form")) $("#ai-form").style.display = busy ? "none" : "";
   if (!r || r.state === "done") { el.innerHTML = ""; return false; }
   if (busy) {
     const mins = r.started_at ? Math.max(0, Math.round((Date.now() / 1000 - r.started_at) / 60)) : 0;
-    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `writing · ${mins} min`}</span> <span class="small muted">usually 30-60 min (writing, then a preview render). You can close the app.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
+    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `${h(r.stage || "writing")} · ${mins} min`}</span> <span class="small muted">Writing takes about 15-45 min, then a preview renders. You can close the app; it keeps going.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
     return true;
   }
   el.innerHTML = `<div class="notice bad small">The assistant couldn't finish: ${h(r.error || "unknown error")}. Try again, or use the copy &amp; paste steps below.</div>`;
