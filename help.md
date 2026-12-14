@@ -43,8 +43,14 @@ from the phone.
 
 ## How long it takes, and the free limit
 
-- On GitHub's free 2-core machines, writing takes roughly 15–45 minutes and a preview about 5–10 minutes.
-- GitHub Free gives private repositories **2,000 minutes a month**. That's roughly 30–60 Shorts.
+- Measured on GitHub's free 2-core machines:
+  - A whole new Short (story, shots, saving and the preview video) usually takes **10–30 minutes**.
+  - GitHub's free machines vary about 3× in speed, so the same request can take 10 minutes one
+    time and 30 the next.
+  - The preview video itself takes under a minute.
+- The progress card shows every step, the elapsed time and any retry with its reason. After a
+  few completed runs it also shows an estimate of the time left, based on your own past runs.
+- GitHub Free gives private repositories **2,000 minutes a month**. That's roughly 60–150 Shorts.
   When the minutes run out, GitHub pauses until next month. Nothing is charged unless a payment
   method and spending limit are added on purpose.
 - Usage: github.com → Settings → **Billing and licensing** → Usage.
