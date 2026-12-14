@@ -249,33 +249,111 @@ async function pgNew(params) {
     <label>Trend or story idea</label><textarea id="n-trend" rows="4" placeholder="e.g. 'POV: you said one more episode' or: a pet who thinks it's a chef">${h(params.get("trend") || "")}</textarea>
     <label>Length</label><select id="n-len">${[15, 20, 30, 45, 60].map((s) => `<option value="${s}" ${s === 30 ? "selected" : ""}>${s} seconds</option>`).join("")}</select>
     ${cs.length ? `<label>Cast from your library (optional)</label><div>${cs.map((c) => `<label class="chip"><input type="checkbox" class="n-cast" value="${h(c.id)}" style="width:auto"> ${h(c.name)}</label>`).join("")}</div>` : ""}
+    <label>Tone</label><div>${["silly", "dry & witty", "sweet", "chaotic", "spooky-fun"].map((t, i) => `<label class="chip"><input type="radio" name="n-tone" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
+    <label>Ending</label><div>${["surprise twist", "wholesome", "it backfires", "callback to the start"].map((t, i) => `<label class="chip"><input type="radio" name="n-end" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
     <label>Notes for the AI (optional)</label><input id="n-notes">
-    <div class="row" style="margin-top:14px"><button class="btn primary" id="n-go">Create</button></div></div>`;
-  $("#n-go").onclick = async () => {
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="n-ai">✨ Write it for me</button><button class="btn" id="n-go">Create (copy &amp; paste AI)</button></div>
+    <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, in about 15-25 minutes. You can close the app meanwhile.</p></div>`;
+  const toneNotes = () => `Tone: ${($("input[name=n-tone]:checked") || {}).value || "silly"}. Ending: ${($("input[name=n-end]:checked") || {}).value || "surprise twist"}.`;
+  $("#n-ai").onclick = () => create(true);
+  $("#n-go").onclick = () => create(false);
+  const create = async (ai) => {
     const trend = $("#n-trend").value.trim(); if (!trend) { toast("Describe the trend or idea first", "bad"); return; }
     const d = new Date(), pad = (n) => String(n).padStart(2, "0");
     const id = `p${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}_${Math.random().toString(16).slice(2, 6)}`;
     const now = Date.now() / 1000;
     const p = { id, format: 1, created_at: now, updated_at: now, trend, target_seconds: +$("#n-len").value, wanted_cast: $$(".n-cast:checked").map((x) => x.value),
-      notes: $("#n-notes").value.trim(), status: "draft", story: null, shots: null, warnings: { story: [], shots: [] } };
-    $("#n-go").disabled = true;
-    try { await writeJSON(`projects/${id}.json`, p, `new project ${id}`, null); location.hash = `#/p/${id}`; }
-    catch (e) { toast(e.message, "bad"); $("#n-go").disabled = false; }
+      notes: [toneNotes(), $("#n-notes").value.trim()].filter(Boolean).join(" "), status: "draft", story: null, shots: null,
+      warnings: { story: [], shots: [] }, chat: [] };
+    $("#n-go").disabled = $("#n-ai").disabled = true;
+    try {
+      await writeJSON(`projects/${id}.json`, p, `new project ${id}`, null);
+      if (ai) await askAI(p, lib, { mode: "new" });
+      location.hash = `#/p/${id}`;
+    } catch (e) { toast(e.message, "bad"); $("#n-go").disabled = $("#n-ai").disabled = false; }
   };
+}
+
+// ------------------------------------------------------------------ AI assistant (own model on GitHub Actions)
+const PRESETS = { funnier: "Funnier", faster: "Faster", ending: "New ending", clearer: "Clearer without sound" };
+async function askAI(p, lib, extra) {
+  const rid = `${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`;
+  const req = { request_id: rid, mode: "new", idea: p.trend, target_seconds: p.target_seconds, notes: p.notes || "",
+    wanted_cast: p.wanted_cast || [], chat: (p.chat || []).slice(-8), project: { story: p.story, shots: p.shots },
+    library: lib, apply: "repo", preview: true, requested_at: Date.now() / 1000, ...extra };
+  await writeJSON(`ai_results/${p.id}.json`, { project: p.id, state: "queued", request_id: rid, mode: req.mode,
+    message: req.message || "", updated_at: Date.now() / 1000 }, `ai queued ${p.id}`);
+  await writeJSON(`ai/${p.id}.json`, req, `ai ${req.mode} ${p.id}`);
+  return rid;
+}
+
+function aiCard(p) {
+  const chat = (p.chat || []).slice(-10);
+  return `<div class="card" id="c-ai"><h2>✨ AI Assistant</h2>
+    ${chat.length ? chat.map((m) => `<div class="line small"><b>${m.role === "user" ? "You" : "Assistant"}:</b> ${h(m.text)}</div>`).join("") : `<p class="small muted">Tell it what you want; it writes the story, characters and shots, then renders a preview.</p>`}
+    <div id="ai-status"></div>
+    <div id="ai-form">${p.story ? `<div class="row" style="flex-wrap:wrap">${Object.entries(PRESETS).map(([k, v]) => `<button class="btn" data-preset="${k}">${h(v)}</button>`).join("")}</div>` : ""}
+      <label>${p.story ? "Or describe a change" : "Your idea"}</label><textarea id="ai-msg" rows="2" placeholder="${p.story ? "e.g. make the dog the one who messes up" : "e.g. a cat who thinks it's a chef"}"></textarea>
+      ${p.shots ? `<label>Apply to</label><select id="ai-scope"><option value="">The whole Short</option>${p.shots.shots.map((s, i) => `<option value="${i}">Only shot ${i + 1}: ${h(s.description.slice(0, 40))}</option>`).join("")}</select>` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="ai-send">${p.story ? "Send" : "✨ Write it for me"}</button></div></div></div>`;
+}
+
+function showAI(r) {
+  const el = $("#ai-status"); if (!el) return false;
+  const busy = r && ["queued", "thinking"].includes(r.state);
+  if ($("#ai-form")) $("#ai-form").style.display = busy ? "none" : "";
+  if (!r || r.state === "done") { el.innerHTML = ""; return false; }
+  if (busy) {
+    const mins = r.started_at ? Math.max(0, Math.round((Date.now() / 1000 - r.started_at) / 60)) : 0;
+    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `writing · ${mins} min`}</span> <span class="small muted">usually 10-20 min, then a preview renders. You can close the app.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
+    return true;
+  }
+  el.innerHTML = `<div class="notice bad small">The assistant couldn't finish: ${h(r.error || "unknown error")}. Try again, or use the copy &amp; paste steps below.</div>`;
+  return false;
+}
+
+function watchAI(id, rid) {
+  clearInterval(TIMER);
+  TIMER = setInterval(async () => {
+    const r = await readJSON(`ai_results/${id}.json`).catch(() => null);
+    const d = r && r.data;
+    if (!d || (rid && d.request_id && d.request_id !== rid)) return;
+    if (!showAI(d)) { clearInterval(TIMER); if (d.state === "done") { toast("The assistant finished", "ok"); pgProject(id); } }
+  }, 20000);
 }
 
 async function pgProject(id) {
   clearInterval(TIMER);
   await kit();
-  const [pr, lib, st] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`)]);
+  const [pr, lib, st, air] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`),
+    readJSON(`ai_results/${id}.json`).catch(() => null)]);
   if (!pr) { page().innerHTML = `<div class="notice bad">Project not found.</div>`; return; }
   const p = pr.data, story = p.story, shots = p.shots && p.shots.shots;
   const name = (c) => c === KIT.limits.NARRATOR ? "Narrator" : (lib[c] || {}).name || c;
   const save = async (msg) => { p.updated_at = Date.now() / 1000; const r = await writeJSON(`projects/${id}.json`, p, msg); pr.sha = r.content.sha; };
   page().innerHTML = `<p><a href="#/">← All projects</a></p><h1>${h(story ? story.title : "New Short")}</h1><p class="small muted">${h(p.trend)}</p>
+    ${aiCard(p)}
+    <details class="card"><summary class="small">Copy &amp; paste AI steps (manual fallback)</summary>
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
     <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)} <span class="muted">(${h(s.set)}, ${h(s.camera.size)}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
+    </details>
     <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>`;
+
+  const send = async (extra) => {
+    $("#ai-send").disabled = true;
+    try { const rid = await askAI(p, lib, extra); toast("Sent to your AI assistant", "ok");
+      showAI({ state: "queued" }); watchAI(id, rid); }
+    catch (e) { toast(e.message, "bad"); $("#ai-send").disabled = false; }
+  };
+  $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
+  $("#ai-send").onclick = () => {
+    const msg = $("#ai-msg").value.trim(), scope = $("#ai-scope") ? $("#ai-scope").value : "";
+    if (!p.story) { if (msg) p.trend = msg; return send({ mode: "new", idea: p.trend }); }
+    if (!msg) { toast("Describe the change first", "bad"); return; }
+    if (scope !== "") return send({ mode: "shot", shot: +scope, message: msg });
+    send({ mode: "revise", message: msg });
+  };
+  if (showAI(air && air.data)) watchAI(id, air.data.request_id);
 
   if ($("#s-ai")) aiStep($("#s-ai"), { id: "st", prompt: async () => {
     const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;

@@ -1,12 +1,12 @@
 {
  "format": 1,
- "system": "You are the head writer and director of an original animated YouTube Shorts channel.\nShorts are vertical 9:16 cartoons, 15-60 seconds long, watched on phones with the sound on.\nThe style is a colourful, expressive 2D cartoon with simple shapes and big emotions.\n\nRules you must follow:\n- Everything must be ORIGINAL: original characters, original story, original jokes and lines.\n  Never use existing cartoon/game/film characters, brands, mascots, celebrities or real people,\n  and never retell a specific existing video. Trends are only a source of formats, themes and\n  joke structures.\n- Family friendly: no swearing, no cruelty, nothing sexual, nothing dangerous to copy.\n- Hook in the first 2 seconds, a clear escalation, and a payoff that is worth a rewatch.\n- Short spoken lines (most under 12 words). The animation shows; the dialogue punches.",
+ "system": "You are the head writer and director of an original animated YouTube Shorts channel.\nShorts are vertical 9:16 cartoons, 15-60 seconds long, watched on phones with the sound on.\nThe style is a colourful, expressive 2D cartoon with simple shapes and big emotions.\n\nRules you must follow:\n- Everything must be ORIGINAL: original characters, original story, original jokes and lines.\n  Never use existing cartoon/game/film characters, brands, mascots, celebrities or real people,\n  and never retell a specific existing video. Trends are only a source of formats, themes and\n  joke structures.\n- Family friendly: no swearing, no cruelty, nothing sexual, nothing dangerous to copy.\n- Hook in the first 2 seconds, a clear escalation, and a payoff that is worth a rewatch.\n- Short spoken lines (most under 12 words). The animation shows; the dialogue punches.\n- Tell the story with things the viewer SEES: a key object (a prop) that the joke is about, actions\n  that cause reactions, and objects that stay where they ended up. Never let a line describe\n  something the viewer can't see, and use the narrator at most once.\n- Comedy timing: set up the expectation fast, escalate it once or twice, then break it with a\n  surprising but logical punchline; end with a quick button (a final reaction or one-word line).",
  "notes_header": "EXTRA NOTES FROM THE CREATOR\n",
  "empty_library": "(the library is empty: create every character you need in new_characters)",
  "any_cast": "your choice (reuse library characters when they fit)",
  "tasks": {
   "story": "Write ONE original animated Short.\n\nTREND TO BUILD ON\n[[TREND]]\n\nTARGET LENGTH: about [[TARGET]] seconds of animation.\n\nCHARACTER LIBRARY (reuse these by id; do NOT redesign them)\n[[LIBRARY]]\n\nCAST: [[CAST]]\n\nIf you need a character that is not in the library, design it in new_characters with a NEW id.\nCharacters are drawn from simple parts, so design them with the allowed values only. Make each\ncharacter instantly readable: a strong main colour, a clear silhouette, a distinct voice\n(change pitch and speed so two characters never sound alike).\n\nDialogue speakers must be cast ids or \"narrator\" (an off-screen voice). Keep the total dialogue\nsayable in the target length (about 2.5 words per second, with room for silent visual gags).\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
-  "shots": "Turn this story into a shot list (storyboard) for the animation engine.\n\nSTORY\n[[STORY]]\n\nCAST\n[[CAST]]\n\nDirecting rules:\n- Total length about [[TARGET]] s. Each shot 0.8-12 s; the first shot (the hook) 1-3 s.\n- Use every line of the story, in order, split across shots. A shot must be long enough to say its\n  lines (about 2.5 words per second) plus a short beat for the reaction.\n- Characters speaking in a shot should be on screen (put them in \"characters\"); \"narrator\" is off screen.\n- Vary shot sizes and camera moves; use close_up for reactions and punchlines, wide to set the scene.\n- Pick actions and expressions that SHOW the emotion of each moment. Use enter/exit for arrivals and\n  departures. At most 4 characters per shot, each on a different position.\n- Sound effects land on actions (boing on jumps, thud on falls, whoosh on fast moves, ding on ideas).\n- Keep the same set for a scene; change set only when the story moves location.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
+  "shots": "Turn this story into a shot list (storyboard) for the animation engine.\n\nSTORY\n[[STORY]]\n\nCAST\n[[CAST]]\n\nDirecting rules:\n- Total length about [[TARGET]] s. Each shot 0.8-12 s; the first shot (the hook) 1-3 s.\n- Use every line of the story, in order, split across shots. A shot must be long enough to say its\n  lines (about 2.5 words per second) plus a short beat for the reaction.\n- Characters speaking in a shot should be on screen (put them in \"characters\"); \"narrator\" is off screen.\n- Vary shot sizes and camera moves; use close_up for reactions and punchlines, wide to set the scene.\n- Pick actions and expressions that SHOW the emotion of each moment. Use enter/exit for arrivals and\n  departures. At most 4 characters per shot, each on a different position.\n- Sound effects land on actions (boing on jumps, thud on falls, whoosh on fast moves, ding on ideas).\n- Keep the same set for a scene; change set only when the story moves location.\n- SHOW the story with props: put the key objects in \"props\" (hand:<id>, head:<id>, floor:<position>,\n  on:<furniture id>) and move them with \"prop_moves\" (carry = pick up/hand over/put down,\n  throw, drop, pop = appear, vanish = eaten/gone). Props stay where they ended up in later shots.\n  Dress the set with furniture (table, counter, stove, couch, desk, fridge, shelf) at a floor position.\n- Use \"steps\" for things that happen one after another in a shot (e.g. idle, then at 0.6 s throw,\n  then at 1.2 s shocked); a step can also walk the character to a new position.\n- Keep it moving: no shot without an action, a reaction or a line; cut as soon as the beat lands.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
   "trends": "Research what is going viral on YouTube Shorts, TikTok and Instagram Reels RIGHT NOW, and pick the\ntrends that an ORIGINAL animated cartoon channel could use.\n\nIf you can search the web, do it now (this week's trends, sounds, formats, memes, challenges) and say so in\nsearched_the_web. If you cannot search, use what you know, set searched_the_web to false, and prefer\nevergreen formats.\n\nFocus: [[FOCUS]]\n\nFor every trend give the reusable FORMAT (structure, joke pattern, theme), not a specific creator's video.\nOur versions use our own characters, script and visuals, so skip trends that only work with real people,\na copyrighted song or a specific brand. Be honest about freshness and evidence."
  },
  "schemas": {
@@ -244,6 +244,34 @@
          "base": {
           "type": "string",
           "enum": [
+           "kokoro:af_alloy",
+           "kokoro:af_aoede",
+           "kokoro:af_bella",
+           "kokoro:af_heart",
+           "kokoro:af_jessica",
+           "kokoro:af_kore",
+           "kokoro:af_nicole",
+           "kokoro:af_nova",
+           "kokoro:af_river",
+           "kokoro:af_sarah",
+           "kokoro:af_sky",
+           "kokoro:am_adam",
+           "kokoro:am_echo",
+           "kokoro:am_eric",
+           "kokoro:am_fenrir",
+           "kokoro:am_liam",
+           "kokoro:am_michael",
+           "kokoro:am_onyx",
+           "kokoro:am_puck",
+           "kokoro:am_santa",
+           "kokoro:bf_alice",
+           "kokoro:bf_emma",
+           "kokoro:bf_isabella",
+           "kokoro:bf_lily",
+           "kokoro:bm_daniel",
+           "kokoro:bm_fable",
+           "kokoro:bm_george",
+           "kokoro:bm_lewis",
            "en_US-ryan-high"
           ]
          },
@@ -530,7 +558,14 @@
             "hide",
             "spin",
             "slip",
-            "panic"
+            "panic",
+            "throw",
+            "reach",
+            "flip",
+            "double_take",
+            "take_hit",
+            "nod",
+            "shake_head"
            ]
           },
           "expression": {
@@ -577,6 +612,98 @@
             "jump_out",
             "pop_out"
            ]
+          },
+          "steps": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "at": {
+              "type": "number",
+              "description": "seconds from the start of this shot"
+             },
+             "action": {
+              "type": "string",
+              "enum": [
+               "idle",
+               "talk",
+               "walk",
+               "run",
+               "jump",
+               "wave",
+               "point",
+               "shrug",
+               "facepalm",
+               "cheer",
+               "dance",
+               "laugh",
+               "cry",
+               "fall",
+               "sit",
+               "sleep",
+               "eat",
+               "think",
+               "gasp",
+               "celebrate",
+               "sneak",
+               "hide",
+               "spin",
+               "slip",
+               "panic",
+               "throw",
+               "reach",
+               "flip",
+               "double_take",
+               "take_hit",
+               "nod",
+               "shake_head"
+              ]
+             },
+             "expression": {
+              "type": "string",
+              "enum": [
+               "neutral",
+               "happy",
+               "laughing",
+               "excited",
+               "sad",
+               "crying",
+               "angry",
+               "furious",
+               "scared",
+               "surprised",
+               "shocked",
+               "confused",
+               "smug",
+               "embarrassed",
+               "bored",
+               "sleepy",
+               "disgusted",
+               "love",
+               "determined",
+               "sneaky"
+              ]
+             },
+             "position": {
+              "type": "string",
+              "enum": [
+               "far_left",
+               "left",
+               "center",
+               "right",
+               "far_right"
+              ],
+              "description": "where the character is (walks there if it changed)"
+             }
+            },
+            "required": [
+             "at",
+             "action",
+             "expression",
+             "position"
+            ]
+           },
+           "description": "later actions in this shot, in time order (empty if the action never changes)"
           }
          },
          "required": [
@@ -590,6 +717,124 @@
          ]
         },
         "description": "at most 4 characters on screen"
+       },
+       "props": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "short lowercase id, e.g. pancake or pan"
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "pancake",
+            "frying_pan",
+            "phone",
+            "book",
+            "ball",
+            "cake",
+            "gift_box",
+            "coffee_cup",
+            "pizza",
+            "banana",
+            "apple",
+            "burger",
+            "ice_cream",
+            "donut",
+            "cookie",
+            "sign",
+            "trophy",
+            "balloon",
+            "laptop",
+            "guitar",
+            "skateboard",
+            "umbrella",
+            "toaster",
+            "plant",
+            "box",
+            "bucket",
+            "broom",
+            "alarm_clock",
+            "camera",
+            "flower",
+            "letter",
+            "money",
+            "crown",
+            "magnifier",
+            "lightbulb",
+            "fish",
+            "bone",
+            "cheese",
+            "carrot",
+            "egg",
+            "pillow",
+            "suitcase",
+            "table",
+            "counter",
+            "stove",
+            "couch",
+            "desk",
+            "fridge",
+            "shelf"
+           ]
+          },
+          "label": {
+           "type": "string",
+           "description": "text printed on it (signs, books, boxes) or empty"
+          },
+          "start": {
+           "type": "string",
+           "description": "where it is: hand:<character id> | head:<character id> | floor:<position> | on:<furniture id> | offscreen"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "label",
+          "start"
+         ]
+        },
+        "description": "objects and furniture in the scene when the shot starts (props from earlier shots stay where they ended up and need not be repeated)"
+       },
+       "prop_moves": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "at": {
+           "type": "number",
+           "description": "seconds from the start of this shot"
+          },
+          "prop": {
+           "type": "string",
+           "description": "id of a prop in this shot"
+          },
+          "to": {
+           "type": "string",
+           "description": "where it is: hand:<character id> | head:<character id> | floor:<position> | on:<furniture id> | offscreen"
+          },
+          "how": {
+           "type": "string",
+           "enum": [
+            "carry",
+            "throw",
+            "drop",
+            "pop",
+            "vanish"
+           ]
+          }
+         },
+         "required": [
+          "at",
+          "prop",
+          "to",
+          "how"
+         ]
+        },
+        "description": "objects changing place during this shot, in time order"
        },
        "dialogue": {
         "type": "array",
@@ -655,7 +900,9 @@
             "crash",
             "sparkle",
             "buzzer",
-            "record_scratch"
+            "record_scratch",
+            "splat",
+            "chomp"
            ]
           },
           "at": {
@@ -979,6 +1226,34 @@
       "base": {
        "type": "string",
        "enum": [
+        "kokoro:af_alloy",
+        "kokoro:af_aoede",
+        "kokoro:af_bella",
+        "kokoro:af_heart",
+        "kokoro:af_jessica",
+        "kokoro:af_kore",
+        "kokoro:af_nicole",
+        "kokoro:af_nova",
+        "kokoro:af_river",
+        "kokoro:af_sarah",
+        "kokoro:af_sky",
+        "kokoro:am_adam",
+        "kokoro:am_echo",
+        "kokoro:am_eric",
+        "kokoro:am_fenrir",
+        "kokoro:am_liam",
+        "kokoro:am_michael",
+        "kokoro:am_onyx",
+        "kokoro:am_puck",
+        "kokoro:am_santa",
+        "kokoro:bf_alice",
+        "kokoro:bf_emma",
+        "kokoro:bf_isabella",
+        "kokoro:bf_lily",
+        "kokoro:bm_daniel",
+        "kokoro:bm_fable",
+        "kokoro:bm_george",
+        "kokoro:bm_lewis",
         "en_US-ryan-high"
        ]
       },
