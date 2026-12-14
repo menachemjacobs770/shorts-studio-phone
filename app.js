@@ -58,10 +58,14 @@ async function readJSON(path) {
   if (!r || Array.isArray(r)) return null;
   return { data: JSON.parse(b64decode(r.content)), sha: r.sha };
 }
+// Commits name the owner's private GitHub "noreply" address, never the account's real e-mail
+// (without this, GitHub stamps app commits with the account's primary e-mail address).
+function identity() { const o = (cfg().owner || "").trim(); return { name: o || "Animation Studio", email: `${o || "animation-studio"}@users.noreply.github.com` }; }
 async function writeJSON(path, data, message, sha) {
   if (sha === undefined) { const cur = await gh(`${repoPath()}/contents/${path}`); sha = cur && !Array.isArray(cur) ? cur.sha : null; }
+  const who = identity();
   return gh(`${repoPath()}/contents/${path}`, { method: "PUT",
-    body: { message, content: b64encode(JSON.stringify(data, null, 1) + "\n"), ...(sha ? { sha } : {}) } });
+    body: { message, content: b64encode(JSON.stringify(data, null, 1) + "\n"), committer: who, author: who, ...(sha ? { sha } : {}) } });
 }
 async function listDir(path) { const r = await gh(`${repoPath()}/contents/${path}`); return Array.isArray(r) ? r.filter((f) => f.name.endsWith(".json")) : []; }
 
@@ -250,11 +254,11 @@ async function pgNew(params) {
     <label>Trend or story idea</label><textarea id="n-trend" rows="4" placeholder="e.g. 'POV: you said one more episode' or: a pet who thinks it's a chef">${h(params.get("trend") || "")}</textarea>
     <label>Length</label><select id="n-len">${[15, 20, 30, 45, 60].map((s) => `<option value="${s}" ${s === 30 ? "selected" : ""}>${s} seconds</option>`).join("")}</select>
     ${cs.length ? `<label>Cast from your library (optional)</label><div>${cs.map((c) => `<label class="chip"><input type="checkbox" class="n-cast" value="${h(c.id)}" style="width:auto"> ${h(c.name)}</label>`).join("")}</div>` : ""}
-    <label>Tone</label><div>${["silly", "dry & witty", "sweet", "chaotic", "spooky-fun"].map((t, i) => `<label class="chip"><input type="radio" name="n-tone" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
-    <label>Ending</label><div>${["surprise twist", "wholesome", "it backfires", "callback to the start"].map((t, i) => `<label class="chip"><input type="radio" name="n-end" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
+    <label>Tone</label><div>${["silly", "dry & witty", "sweet", "chaotic", "spooky-fun", "educational"].map((t, i) => `<label class="chip"><input type="radio" name="n-tone" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
+    <label>Ending</label><div>${["surprise twist", "wholesome", "it backfires", "callback to the start", "aha recap"].map((t, i) => `<label class="chip"><input type="radio" name="n-end" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
     <label>Notes for the AI (optional)</label><input id="n-notes">
     <div class="row" style="margin-top:14px"><button class="btn primary" id="n-ai">✨ Write it for me</button><button class="btn" id="n-go">Create (copy &amp; paste AI)</button></div>
-    <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, in about 30-60 minutes for now. You can close the app meanwhile.</p></div>`;
+    <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, usually in 10-30 minutes. You can close the app meanwhile. “Educational” teaches one true fact, shown with on-screen text.</p></div>`;
   const toneNotes = () => `Tone: ${($("input[name=n-tone]:checked") || {}).value || "silly"}. Ending: ${($("input[name=n-end]:checked") || {}).value || "surprise twist"}.`;
   $("#n-ai").onclick = () => create(true);
   $("#n-go").onclick = () => create(false);
@@ -295,7 +299,7 @@ function aiCard(p) {
     <div id="ai-status"></div>
     <div id="ai-form">${p.story ? `<div class="row" style="flex-wrap:wrap">${Object.entries(PRESETS).map(([k, v]) => `<button class="btn" data-preset="${k}">${h(v)}</button>`).join("")}</div>` : ""}
       <label>${p.story ? "Or describe a change" : "Your idea"}</label><textarea id="ai-msg" rows="2" placeholder="${p.story ? "e.g. make the dog the one who messes up" : "e.g. a cat who thinks it's a chef"}"></textarea>
-      ${p.shots ? `<label>Apply to</label><select id="ai-scope"><option value="">The whole Short</option>${p.shots.shots.map((s, i) => `<option value="${i}">Only shot ${i + 1}: ${h(s.description.slice(0, 40))}</option>`).join("")}</select>` : ""}
+      ${p.shots ? `<label>Apply to</label><select id="ai-scope"><option value="">The whole Short</option>${p.shots.shots.map((s, i) => `<option value="${i}">Only shot ${i + 1}: ${h((s.description || "").slice(0, 40))}</option>`).join("")}</select>` : ""}
       <div class="row" style="margin-top:10px"><button class="btn primary" id="ai-send">${p.story ? "Send" : "✨ Write it for me"}</button></div></div></div>`;
 }
 
@@ -404,7 +408,7 @@ async function pgProject(id, opts = {}) {
     ${aiCard(p)}
     <details class="card"><summary class="small">Copy &amp; paste AI steps (manual fallback)</summary>
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
-    <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)} <span class="muted">(${h(s.set)}, ${h(s.camera.size)}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
+    <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)}${s.text ? ` <span class="chip">“${h(s.text)}”</span>` : ""} <span class="muted">(${h(s.set)}, ${h((s.camera || {}).size || "")}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
     </details>
     <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>`;
 

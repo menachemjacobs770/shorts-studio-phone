@@ -27,6 +27,8 @@ from the phone.
 ## Make a Short
 
 1. **＋ New Short** → type the idea → pick length, tone and ending → **✨ Write it for me**.
+   The **educational** tone makes a Short that teaches one true, simple fact, with the key words on screen
+   (check the facts before you post it).
 2. The project page shows the current stage: waiting for a cloud machine → Writing the story →
    Planning the shots → rendering. You can close the app; it continues on GitHub.
 3. When it's done, tap **Play here**. **Save video to iPhone** puts it in Files → Downloads; from
