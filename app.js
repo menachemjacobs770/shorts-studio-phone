@@ -253,7 +253,7 @@ async function pgNew(params) {
     <label>Ending</label><div>${["surprise twist", "wholesome", "it backfires", "callback to the start"].map((t, i) => `<label class="chip"><input type="radio" name="n-end" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
     <label>Notes for the AI (optional)</label><input id="n-notes">
     <div class="row" style="margin-top:14px"><button class="btn primary" id="n-ai">✨ Write it for me</button><button class="btn" id="n-go">Create (copy &amp; paste AI)</button></div>
-    <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, in about 15-25 minutes. You can close the app meanwhile.</p></div>`;
+    <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, in about 30-60 minutes for now. You can close the app meanwhile.</p></div>`;
   const toneNotes = () => `Tone: ${($("input[name=n-tone]:checked") || {}).value || "silly"}. Ending: ${($("input[name=n-end]:checked") || {}).value || "surprise twist"}.`;
   $("#n-ai").onclick = () => create(true);
   $("#n-go").onclick = () => create(false);
@@ -305,7 +305,7 @@ function showAI(r) {
   if (!r || r.state === "done") { el.innerHTML = ""; return false; }
   if (busy) {
     const mins = r.started_at ? Math.max(0, Math.round((Date.now() / 1000 - r.started_at) / 60)) : 0;
-    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `writing · ${mins} min`}</span> <span class="small muted">usually 10-20 min, then a preview renders. You can close the app.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
+    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `writing · ${mins} min`}</span> <span class="small muted">usually 30-60 min (writing, then a preview render). You can close the app.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
     return true;
   }
   el.innerHTML = `<div class="notice bad small">The assistant couldn't finish: ${h(r.error || "unknown error")}. Try again, or use the copy &amp; paste steps below.</div>`;
@@ -466,7 +466,13 @@ async function route() {
     if (name === "p" && id) return await pgProject(id);
     if (name === "trends") return await pgTrends();
     return await pgHome();
-  } catch (e) { page().innerHTML = `<div class="notice bad">${h(e.message)}</div><p><a href="#/settings">Settings</a></p>`; }
+  } catch (e) {
+    const net = e instanceof TypeError && /load failed|failed to fetch|network/i.test(e.message);
+    const msg = net ? "Couldn't reach GitHub or this site (no internet, or a blocked request). Check your connection and pull down to reload." : e.message;
+    page().innerHTML = `<div class="notice bad">${h(msg)}</div><p class="row"><button class="btn" id="retry">Try again</button><a class="btn" href="#/settings">Settings</a></p>`;
+    $("#retry").onclick = () => route();
+    console.error(e);
+  }
 }
 window.addEventListener("hashchange", route);
 route();
