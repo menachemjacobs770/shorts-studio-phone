@@ -9,7 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const page = () => $("#page");
 const KEY = "animstudio.cfg";
-let KIT = null, TIMER = null;
+let KIT = null, TIMER = null, AITIMER = null, AITICK = null;
 
 function toast(msg, kind = "") {
   const el = document.createElement("div");
@@ -236,6 +236,7 @@ async function pgHome() {
   const [files, lib] = await Promise.all([listDir("projects"), characters()]);
   const projs = (await Promise.all(files.map((f) => readJSON(f.path).then((x) => x && x.data).catch(() => null)))).filter(Boolean)
     .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+  if (!$("#h-list")) return;          // left the home page while it was loading
   $("#h-list").innerHTML = projs.length ? projs.map((p) => `<a class="li" href="#/p/${h(p.id)}"><b>${h((p.story && p.story.title) || p.trend.slice(0, 70))}</b><div class="small muted">${h(p.status)} · ${ago(p.updated_at)}</div></a>`).join("")
     : `<p class="muted">No projects yet. Tap “New Short”.</p>`;
   const cs = Object.values(lib);
@@ -298,35 +299,100 @@ function aiCard(p) {
       <div class="row" style="margin-top:10px"><button class="btn primary" id="ai-send">${p.story ? "Send" : "✨ Write it for me"}</button></div></div></div>`;
 }
 
+// ------------------------------------------------------------------ live AI progress
+// Everything shown comes from what the cloud reports: finished steps (not invented percentages),
+// real elapsed time, and a time estimate only when the cloud has enough past runs to make one.
+const BUSY = ["queued", "thinking", "rendering"];
+const fmtDur = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), x = s % 60;
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m ? `${m} min ${String(x).padStart(2, "0")} s` : `${x} s`; };
+let AISTATE = null;
+
+function aiProgressHTML(r) {
+  const now = Date.now() / 1000;
+  const since = r.requested_at || r.started_at || r.updated_at || now;
+  const steps = r.steps || [];
+  const total = r.steps_total || steps.length, done = r.steps_done || 0;
+  const head = r.state === "queued" ? "Waiting for a cloud machine" : (r.stage || "Working");
+  const stepRows = steps.map((st) => {
+    const mark = st.state === "done" ? "✓" : st.state === "active" ? "●" : "○";
+    const t = st.state === "done" && st.started_at && st.ended_at ? fmtDur(st.ended_at - st.started_at)
+      : st.state === "active" && st.started_at ? `<span data-since="${st.started_at}">${fmtDur(now - st.started_at)}</span>` : "";
+    return `<div class="pstep ${st.state}"><span class="pmark">${mark}</span><span class="grow">${h(st.label)}${st.skipped ? " (kept)" : ""}</span><span class="small muted">${t}</span></div>`;
+  }).join("");
+  const eta = r.eta_seconds != null && r.state !== "queued"
+    ? `about ${fmtDur(r.eta_seconds)} left <span class="muted">(typical times from your recent runs)</span>`
+    : `<span class="muted">${r.state === "queued" ? "starts when a free GitHub machine picks it up (usually under a minute, longer if another job is running)" : "a time estimate appears after a few completed runs"}</span>`;
+  const retry = r.attempt > 1 ? `<div class="notice warn small"><b>Retry ${r.attempt} of ${r.max_attempts || 3}.</b> The previous attempt had problems it's now fixing: ${h(r.retry_reason || "details in the log below")}</div>` : "";
+  const log = (r.log || []).slice(-5);
+  return `<div class="progress-card">
+    <div class="row" style="justify-content:space-between"><b>${h(head)}</b><span class="chip run">live</span></div>
+    ${total ? `<div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><div style="width:${(100 * done / total).toFixed(0)}%"></div></div>
+      <div class="small muted">${done} of ${total} steps finished</div>` : ""}
+    ${stepRows ? `<div class="psteps">${stepRows}</div>` : ""}
+    <div class="small" style="margin-top:6px">Elapsed: <b data-since="${since}">${fmtDur(now - since)}</b> · ${eta}</div>
+    ${retry}
+    ${log.length ? `<details class="small" open><summary>Live updates</summary>${log.map((x) => `<div class="mono">${h(x)}</div>`).join("")}</details>` : ""}
+    <div class="small muted">Checked <span data-since="${now}">0 s</span> ago · refreshes by itself · you can close the app${r.run_url ? ` · <a href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</div>
+  </div>`;
+}
+
 function showAI(r) {
   const el = $("#ai-status"); if (!el) return false;
   // a run that stopped without reporting (very rare now) shouldn't look busy forever
-  if (r && ["queued", "thinking"].includes(r.state) && r.updated_at && Date.now() / 1000 - r.updated_at > 100 * 60)
+  if (r && BUSY.includes(r.state) && r.updated_at && Date.now() / 1000 - r.updated_at > 100 * 60)
     r = { ...r, state: "failed", error: "The cloud run stopped without finishing (no news for over 100 minutes)" };
-  const busy = r && ["queued", "thinking"].includes(r.state);
+  AISTATE = r;
+  const busy = r && BUSY.includes(r.state);
   if ($("#ai-form")) $("#ai-form").style.display = busy ? "none" : "";
-  if (!r || r.state === "done") { el.innerHTML = ""; return false; }
-  if (busy) {
-    const mins = r.started_at ? Math.max(0, Math.round((Date.now() / 1000 - r.started_at) / 60)) : 0;
-    el.innerHTML = `<p><span class="chip run">${r.state === "queued" ? "waiting for a cloud machine" : `${h(r.stage || "writing")} · ${mins} min`}</span> <span class="small muted">Writing takes about 15-45 min, then a preview renders. You can close the app; it keeps going.</span>${r.run_url ? ` <a class="small" href="${h(r.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>`;
-    return true;
+  if (!r) { el.innerHTML = ""; return false; }
+  if (busy) { el.innerHTML = aiProgressHTML(r); return true; }
+  if (r.state === "done") {
+    el.innerHTML = r.just_finished ? `<div class="notice ok"><b>✓ Your Short is ready.</b> ${r.render_failed ? "The story and shots are saved, but the preview video failed: tap “Quick preview” to try again." : "The preview is in “Render in the cloud” below: tap “Play here”."}${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>` : "";
+    return false;
   }
-  el.innerHTML = `<div class="notice bad small">The assistant couldn't finish: ${h(r.error || "unknown error")}. Try again, or use the copy &amp; paste steps below.</div>`;
+  el.innerHTML = `<div class="notice bad"><b>✗ The assistant couldn't finish.</b> ${h(r.error || "unknown error")}<br><span class="small">Your project is unchanged. Tap a button below to try again, or use the copy &amp; paste steps.</span></div>`;
   return false;
 }
 
+function stopAIWatch() { clearInterval(AITIMER); clearInterval(AITICK); AITIMER = AITICK = null; }
+
+function notify(ok, text) {
+  toast(text, ok ? "ok" : "bad");
+  document.title = `${ok ? "✓" : "✗"} Animation Studio`;
+  try { if (navigator.setAppBadge && document.hidden) navigator.setAppBadge(1); } catch { /* not supported here */ }
+}
+
 function watchAI(id, rid) {
-  clearInterval(TIMER);
-  TIMER = setInterval(async () => {
+  stopAIWatch();
+  let lastState = AISTATE && AISTATE.state;
+  // the clock ticks every second from the real start time; the cloud is checked every 15 s
+  AITICK = setInterval(() => {
+    if (!$("#ai-status")) return stopAIWatch();
+    const now = Date.now() / 1000;
+    for (const el of $$("[data-since]")) el.textContent = fmtDur(now - +el.dataset.since);
+  }, 1000);
+  const poll = async () => {
+    if (!location.hash.startsWith(`#/p/${id}`)) return stopAIWatch();
     const r = await readJSON(`ai_results/${id}.json`).catch(() => null);
     const d = r && r.data;
     if (!d || (rid && d.request_id && d.request_id !== rid)) return;
-    if (!showAI(d)) { clearInterval(TIMER); if (d.state === "done") { toast("The assistant finished", "ok"); pgProject(id); } }
-  }, 20000);
+    const was = lastState; lastState = d.state;
+    if (d.state === "rendering" && was !== "rendering") {       // story and shots were just saved: show them
+      return pgProject(id);
+    }
+    if (!showAI(d)) {
+      stopAIWatch();
+      if (d.state === "done") { notify(true, "Your Short is ready"); await pgProject(id, { just_finished: true }); }
+      else notify(false, "The assistant couldn't finish");
+    }
+  };
+  AITIMER = setInterval(poll, 15000);
 }
 
-async function pgProject(id) {
-  clearInterval(TIMER);
+async function pgProject(id, opts = {}) {
+  clearInterval(TIMER); stopAIWatch();
+  if (!opts.just_finished) document.title = "Animation Studio";   // keep the ✓/✗ from the notification
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch { /* ignore */ }
   await kit();
   const [pr, lib, st, air] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`),
     readJSON(`ai_results/${id}.json`).catch(() => null)]);
@@ -356,7 +422,7 @@ async function pgProject(id) {
     if (scope !== "") return send({ mode: "shot", shot: +scope, message: msg });
     send({ mode: "revise", message: msg });
   };
-  if (showAI(air && air.data)) watchAI(id, air.data.request_id);
+  if (showAI(air && air.data ? { ...air.data, just_finished: !!opts.just_finished } : null)) watchAI(id, air.data.request_id);
 
   if ($("#s-ai")) aiStep($("#s-ai"), { id: "st", prompt: async () => {
     const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;
@@ -479,8 +545,10 @@ async function pgHelp() {
   page().innerHTML = `<p><a href="#/">← Home</a></p><div class="card help">${md(await r.text())}</div>`;
 }
 
+let ROUTE_GEN = 0;
 async function route() {
-  clearInterval(TIMER);
+  const gen = ++ROUTE_GEN;            // a slower, older page load must not overwrite the page shown now
+  clearInterval(TIMER); stopAIWatch();
   const [path, q] = (location.hash.replace(/^#\/?/, "") || "").split("?");
   const [name, id] = path.split("/");
   const params = new URLSearchParams(q || "");
@@ -495,6 +563,7 @@ async function route() {
     if (name === "trends") return await pgTrends();
     return await pgHome();
   } catch (e) {
+    if (gen !== ROUTE_GEN) return;   // the person already moved on to another page
     const net = e instanceof TypeError && /load failed|failed to fetch|network/i.test(e.message);
     const msg = net ? "Couldn't reach GitHub or this site (no internet, or a blocked request). Check your connection and pull down to reload." : e.message;
     page().innerHTML = `<div class="notice bad">${h(msg)}</div><p class="row"><button class="btn" id="retry">Try again</button><a class="btn" href="#/settings">Settings</a></p>`;

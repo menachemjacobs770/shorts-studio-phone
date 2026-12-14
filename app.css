@@ -42,3 +42,19 @@ details summary { cursor: pointer; color: var(--muted); }
 
 .help { overflow-wrap: anywhere; }
 .help h2 { margin-top: 18px; }
+
+/* live AI progress */
+.progress-card { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 12px; margin: 8px 0; }
+.pbar { height: 10px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; margin: 10px 0 4px; }
+.pbar > div { height: 100%; background: #ffd43b; transition: width .6s ease; }
+.psteps { margin-top: 8px; }
+.pstep { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.pstep.pending { opacity: .55; }
+.pstep.active .pmark { color: #ffd43b; animation: pulse 1.2s ease-in-out infinite; }
+.pstep.done .pmark { color: #51cf66; }
+.pmark { width: 1.2em; text-align: center; }
+.grow { flex: 1; }
+.mono { font-family: ui-monospace, Menlo, monospace; font-size: 11px; opacity: .85; overflow-wrap: anywhere; }
+.notice.warn { background: rgba(255, 196, 0, .12); border: 1px solid rgba(255, 196, 0, .35); }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pstep.active .pmark { animation: none; } .pbar > div { transition: none; } }
