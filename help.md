@@ -31,8 +31,12 @@ from the phone.
    (check the facts before you post it).
 2. The project page shows the current stage: waiting for a cloud machine → Writing the story →
    Planning the shots → rendering. You can close the app; it continues on GitHub.
-3. When it's done, tap **Play here**. **Save video to iPhone** puts it in Files → Downloads; from
-   there, Share → **Save Video** moves it to Photos. **Open / download on GitHub** is the backup.
+3. When it's done, tap **▶ Play**: the video plays right in the app (pause, drag to any moment, full screen,
+   **↺ 5 s** to rewind). The project keeps both the latest **Draft preview** and the latest **Final video**.
+   - **Save to Photos…** opens the share sheet: choose **Save Video**.
+   - **⬇ Download** saves the file to Files → Downloads.
+   - Videos come from your private repository with your own key; nothing is made public. The copy on
+     GitHub (Releases) is only a backup.
 
 ## Change it
 

@@ -459,7 +459,8 @@ async function pgProject(id, opts = {}) {
         render: { preview, requested_at: Date.now() / 1000 } };
       $("#r-prev").disabled = $("#r-final").disabled = true;
       try {
-        await writeJSON(`status/${id}.json`, { job: id, state: "queued", preview, updated_at: Date.now() / 1000 }, `queue ${id}`);
+        const keep = st && st.data && st.data.videos ? { videos: st.data.videos } : {};   // the videos already made stay playable
+        await writeJSON(`status/${id}.json`, { job: id, state: "queued", preview, updated_at: Date.now() / 1000, ...keep }, `queue ${id}`);
         await writeJSON(`jobs/${id}.json`, bundle, `render ${id}${preview ? " (preview)" : ""}`);
         toast("Sent to the cloud: rendering starts in a moment", "ok"); watch(id);
       } catch (e) { toast(e.message, "bad"); $("#r-prev").disabled = $("#r-final").disabled = false; }
