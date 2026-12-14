@@ -351,7 +351,7 @@ function showAI(r) {
   if (!r) { el.innerHTML = ""; return false; }
   if (busy) { el.innerHTML = aiProgressHTML(r); return true; }
   if (r.state === "done") {
-    el.innerHTML = r.just_finished ? `<div class="notice ok"><b>✓ Your Short is ready.</b> ${r.render_failed ? "The story and shots are saved, but the preview video failed: tap “Quick preview” to try again." : "The preview is in “Render in the cloud” below: tap “Play here”."}${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>` : "";
+    el.innerHTML = r.just_finished ? `<div class="notice ok"><b>✓ Your Short is ready.</b> ${r.render_failed ? "The story and shots are saved, but the preview video failed: tap “Quick preview” to try again." : "The preview is in “Render in the cloud” below: tap “▶ Play”."}${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>` : "";
     return false;
   }
   el.innerHTML = `<div class="notice bad"><b>✗ The assistant couldn't finish.</b> ${h(r.error || "unknown error")}<br><span class="small">Your project is unchanged. Tap a button below to try again, or use the copy &amp; paste steps.</span></div>`;
@@ -473,25 +473,107 @@ async function pgProject(id, opts = {}) {
 function showStatus(id, s) {
   const el = $("#r-status"); if (!el) return;
   if (!s) { el.innerHTML = `<p class="small muted">Start with a quick preview; it takes a few minutes in the cloud.</p>`; return; }
+  if (!$("#r-state", el)) el.innerHTML = `<div id="r-state"></div><div id="r-videos"></div><div id="r-log"></div>`;
   const chip = { done: "ok", failed: "bad" }[s.state] || "run";
-  el.innerHTML = `<p><span class="chip ${chip}">${h(s.state)}</span> ${s.preview ? "preview" : "final"} · ${ago(s.updated_at)} ${s.run_url ? `· <a href="${h(s.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>
-    ${(s.errors || []).length ? `<div class="notice bad small">${s.errors.map(h).join("<br>")}</div>` : ""}
-    ${s.state === "done" ? `<div class="row"><button class="btn primary" id="r-play">Play here</button>${s.release_url ? `<a class="btn" href="${h(s.release_url)}" target="_blank" rel="noopener">Open / download on GitHub</a>` : ""}</div><div id="r-video"></div>
-      <details class="small"><summary>Edit log</summary>${(s.log || []).map((x) => `<div>• ${h(x)}</div>`).join("")}</details>` : ""}`;
-  const pb = $("#r-play");
-  if (pb) pb.onclick = async () => {
-    pb.disabled = true; pb.textContent = "Loading…";
-    try {
-      const r = await gh(s.asset_api_url.replace("https://api.github.com", ""), { accept: "application/octet-stream" });
-      if (!r || !r.ok) throw new Error("download failed");
-      const url = URL.createObjectURL(await r.blob());
-      const fname = `${(s.asset_name || "short.mp4").replace(/[^A-Za-z0-9_.-]/g, "_")}`;
-      $("#r-video").innerHTML = `<video controls playsinline src="${url}"></video>
-        <div class="row"><a class="btn primary" href="${url}" download="${h(fname)}">Save video to iPhone</a></div>
-        <p class="small muted">Saves to the Files app (Downloads). To put it in Photos: open it in Files → Share → Save Video.</p>`;
-      pb.textContent = "Playing below";
-    } catch { pb.disabled = false; pb.textContent = "Play here"; toast("Couldn't load it in the app; use “Open / download on GitHub” instead.", "bad"); }
-  };
+  $("#r-state", el).innerHTML = `<p><span class="chip ${chip}">${h(s.state)}</span> ${s.preview ? "preview" : "final"} · ${ago(s.updated_at)} ${s.run_url ? `· <a href="${h(s.run_url)}" target="_blank" rel="noopener">see the run</a>` : ""}</p>
+    ${(s.errors || []).length ? `<div class="notice bad small">${s.errors.map(h).join("<br>")}</div>` : ""}`;
+  // the players are only redrawn when a new video arrives, so a video keeps playing while another renders
+  const vids = s.videos || {}, key = ["final", "preview"].map((k) => (vids[k] || {}).sha || "").join("|") + (s.release_url || "");
+  const box = $("#r-videos", el);
+  if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = videosHTML(id, s); wirePlayers(id, vids); }
+  $("#r-log", el).innerHTML = s.state === "done" ? `<details class="small"><summary>Edit log</summary>${(s.log || []).map((x) => `<div>• ${h(x)}</div>`).join("")}</details>` : "";
+}
+
+// ------------------------------------------------------------------ video player
+// Videos play inside the app, from your private repository, with your own access key. (GitHub's Release
+// download host doesn't let web pages read files, so the cloud also keeps each video on the private
+// "videos" branch, which the API serves to the app. The Release stays as a backup.)
+const VIDEO_CACHE = "animstudio-videos-v1", VIDEO_CACHE_MAX = 12;
+const KINDS = { final: "Final video", preview: "Draft preview" };
+const VIDS = new Map();                       // blob sha → { blob, url } (kept while the app is open)
+
+async function keepVideo(cache, key, blob) {    // keep the last few videos on this phone for instant replays
+  try {
+    await cache.put(key, new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
+    const keys = await cache.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - VIDEO_CACHE_MAX))) await cache["delete"](old);
+  } catch { /* storage full or private browsing: just don't keep it */ }
+}
+
+async function videoBlob(v, onProgress) {
+  if (VIDS.has(v.sha)) return VIDS.get(v.sha);
+  const key = `https://animstudio.invalid/video/${v.sha}`;
+  let blob = null, cache = null;
+  try { cache = await caches.open(VIDEO_CACHE); const hit = await cache.match(key); if (hit) blob = await hit.blob(); } catch { cache = null; }
+  if (!blob) {
+    const r = await gh(`${repoPath()}/git/blobs/${v.sha}`, { accept: "application/vnd.github.raw+json" });
+    if (!r) throw new GHError("this video was replaced by a newer render; reload the page", 404);
+    const total = +(r.headers.get("Content-Length") || 0) || v.size || 0;
+    if (r.body && r.body.getReader && total) {
+      const rd = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (onProgress) onProgress(Math.min(1, got / total)); }
+      blob = new Blob(parts, { type: "video/mp4" });
+    } else blob = new Blob([await r.arrayBuffer()], { type: "video/mp4" });
+    if (cache) await keepVideo(cache, key, blob);
+  }
+  if (blob.type !== "video/mp4") blob = new Blob([blob], { type: "video/mp4" });   // iOS needs the real type to play it
+  const out = { blob, url: URL.createObjectURL(blob) };
+  VIDS.set(v.sha, out);
+  return out;
+}
+
+function videosHTML(id, s) {
+  const vids = s.videos || {}, kinds = ["final", "preview"].filter((k) => vids[k] && vids[k].sha);
+  const backup = (u) => u ? `<a href="${h(u)}" target="_blank" rel="noopener">GitHub</a>` : "";
+  if (!kinds.length) return s.state === "done" && s.release_url
+    ? `<p class="small muted">This video was made before the in-app player. A new render plays here; this one is on ${backup(s.release_url)}.</p>` : "";
+  return kinds.map((k) => { const v = vids[k];
+    return `<div class="vid"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap">
+      <div><b>${KINDS[k]}</b><div class="small muted">${v.width && v.height ? `${v.width}×${v.height} · ` : ""}${v.duration ? `${Math.round(v.duration)} s · ` : ""}${((v.size || 0) / 1048576).toFixed(1)} MB${v.rendered_at ? ` · ${ago(v.rendered_at)}` : ""}</div></div>
+      <button class="btn primary" data-play="${k}">▶ Play</button></div><div class="player" id="pl-${k}"></div>
+      ${v.release_url ? `<p class="small muted" style="margin:6px 0 0">Backup copy on ${backup(v.release_url)}.</p>` : ""}</div>`; }).join("");
+}
+
+function wirePlayers(id, vids) {
+  for (const b of $$("[data-play]")) b.onclick = () => playVideo(id, b.dataset.play, vids[b.dataset.play], b);
+}
+
+async function playVideo(id, kind, v, btn) {
+  const box = $(`#pl-${kind}`); if (!box || !v) return;
+  btn.disabled = true; btn.textContent = "Loading…";
+  try {
+    const { blob, url } = await videoBlob(v, (f) => { btn.textContent = `Loading ${Math.round(f * 100)}%`; });
+    const fname = `${id}-${kind}.mp4`;
+    const file = new File([blob], fname, { type: "video/mp4" });
+    let canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch { canShare = false; }
+    box.innerHTML = `<video controls playsinline preload="auto" src="${url}"></video>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn" data-a="back">↺ 5 s</button><button class="btn" data-a="full">⛶ Full screen</button>
+        ${canShare ? `<button class="btn primary" data-a="share">Save to Photos…</button>` : ""}
+        <a class="btn" data-a="dl" href="${url}" download="${h(fname)}">⬇ Download</a></div>
+      <p class="small muted">${canShare ? "<b>Save to Photos…</b> opens the share sheet: choose <b>Save Video</b>. " : ""}<b>Download</b> saves it to Files → Downloads.</p>`;
+    const vid = $("video", box);
+    vid.addEventListener("error", () => {               // saving still works even if this browser can't play it
+      const n = document.createElement("div"); n.className = "notice warn small";
+      n.textContent = "This browser couldn't play the video here. Save to Photos / Download still work, and so does the GitHub backup.";
+      box.insertBefore(n, vid.nextSibling);
+    }, { once: true });
+    $("[data-a=back]", box).onclick = () => { vid.currentTime = Math.max(0, vid.currentTime - 5); };
+    $("[data-a=full]", box).onclick = () => {
+      if (vid.webkitEnterFullscreen) vid.webkitEnterFullscreen();      // iPhone
+      else if (vid.requestFullscreen) vid.requestFullscreen().catch(() => {});
+    };
+    const sb = $("[data-a=share]", box);
+    if (sb) sb.onclick = async () => {                                   // the file is ready, so this runs straight from the tap
+      try { await navigator.share({ files: [file], title: fname }); }
+      catch (e) { if (e && e.name !== "AbortError") toast("Sharing didn't work here; use Download instead.", "bad"); }
+    };
+    btn.textContent = "▶ Loaded"; btn.disabled = true;
+    vid.play().catch(() => { /* iPhone may ask for a tap on the video itself */ });
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "▶ Play";
+    box.innerHTML = `<div class="notice bad small">Couldn't load the video (${h(e.message)}). Check the internet connection and try again${v.release_url ? `, or open the <a href="${h(v.release_url)}" target="_blank" rel="noopener">backup on GitHub</a>` : ""}.</div>`;
+  }
 }
 
 function watch(id) {
