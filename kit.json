@@ -103,18 +103,22 @@
          },
          "skin_color": {
           "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "colour as #RRGGBB (fur/skin/metal)"
          },
          "primary_color": {
           "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "colour as #RRGGBB (main outfit colour)"
          },
          "secondary_color": {
           "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "colour as #RRGGBB"
          },
          "accent_color": {
           "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "colour as #RRGGBB"
          },
          "eye_style": {
@@ -175,6 +179,7 @@
          },
          "hair_color": {
           "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "colour as #RRGGBB"
          },
          "outfit": {
@@ -1096,18 +1101,22 @@
       },
       "skin_color": {
        "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$",
        "description": "colour as #RRGGBB (fur/skin/metal)"
       },
       "primary_color": {
        "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$",
        "description": "colour as #RRGGBB (main outfit colour)"
       },
       "secondary_color": {
        "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$",
        "description": "colour as #RRGGBB"
       },
       "accent_color": {
        "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$",
        "description": "colour as #RRGGBB"
       },
       "eye_style": {
@@ -1168,6 +1177,7 @@
       },
       "hair_color": {
        "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$",
        "description": "colour as #RRGGBB"
       },
       "outfit": {
