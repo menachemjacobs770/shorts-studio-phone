@@ -938,6 +938,17 @@
       ]
      },
      "description": "between 3 and 30 shots, in order"
+    },
+    "music": {
+     "type": "string",
+     "enum": [
+      "playful",
+      "sneaky",
+      "sweet",
+      "tense",
+      "none"
+     ],
+     "description": "background music mood for the whole Short"
     }
    },
    "required": [

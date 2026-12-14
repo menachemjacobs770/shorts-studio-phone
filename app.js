@@ -412,7 +412,10 @@ function showStatus(id, s) {
       const r = await gh(s.asset_api_url.replace("https://api.github.com", ""), { accept: "application/octet-stream" });
       if (!r || !r.ok) throw new Error("download failed");
       const url = URL.createObjectURL(await r.blob());
-      $("#r-video").innerHTML = `<video controls playsinline src="${url}"></video>`;
+      const fname = `${(s.asset_name || "short.mp4").replace(/[^A-Za-z0-9_.-]/g, "_")}`;
+      $("#r-video").innerHTML = `<video controls playsinline src="${url}"></video>
+        <div class="row"><a class="btn primary" href="${url}" download="${h(fname)}">Save video to iPhone</a></div>
+        <p class="small muted">Saves to the Files app (Downloads). To put it in Photos: open it in Files → Share → Save Video.</p>`;
       pb.textContent = "Playing below";
     } catch { pb.disabled = false; pb.textContent = "Play here"; toast("Couldn't load it in the app; use “Open / download on GitHub” instead.", "bad"); }
   };
