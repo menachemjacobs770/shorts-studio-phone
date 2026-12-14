@@ -341,7 +341,8 @@
        "summary"
       ]
      },
-     "description": "the story structure, in order"
+     "description": "the story structure, in order",
+     "minItems": 2
     },
     "lines": {
      "type": "array",
@@ -388,7 +389,8 @@
        "emotion"
       ]
      },
-     "description": "all dialogue in order"
+     "description": "all dialogue in order",
+     "minItems": 2
     },
     "description": {
      "type": "string",
@@ -942,7 +944,8 @@
        "caption_emphasis"
       ]
      },
-     "description": "between 3 and 30 shots, in order"
+     "description": "between 3 and 30 shots, in order",
+     "minItems": 3
     },
     "music": {
      "type": "string",
