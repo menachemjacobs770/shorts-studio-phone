@@ -410,6 +410,7 @@ async function pgProject(id, opts = {}) {
   const save = async (msg) => { p.updated_at = Date.now() / 1000; const r = await writeJSON(`projects/${id}.json`, p, msg); pr.sha = r.content.sha; };
   page().innerHTML = `<p><a href="#/">← All projects</a></p><h1>${h(story ? story.title : "New Short")}</h1><p class="small muted">${h(p.trend)}</p>
     ${aiCard(p)}
+    ${chatbotCardHTML(p)}
     ${story ? scriptCardHTML(p, name) : ""}
     <details class="card"><summary class="small">Copy &amp; paste AI steps (manual fallback)</summary>
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
@@ -425,6 +426,7 @@ async function pgProject(id, opts = {}) {
   };
   $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
   if (story) wireScript(p, name, save, send);
+  wireChatbot(p, lib, send);
   $("#ai-send").onclick = () => {
     const msg = $("#ai-msg").value.trim(), scope = $("#ai-scope") ? $("#ai-scope").value : "";
     if (!p.story) { if (msg) p.trend = msg; return send({ mode: "new", idea: p.trend }); }
@@ -586,6 +588,41 @@ async function playVideo(id, kind, v, btn) {
 // ------------------------------------------------------------------ script: read, edit, animate
 const ytText = (s) => `${s.title || ""}\n\n${s.description || ""}\n\n${(s.hashtags || []).join(" ")}`.trim();
 
+// ------------------------------------------------------------------ write it with ChatGPT / Claude (free, best quality)
+function looseJSON(text) {
+  let t = String(text || "").replace(/```(?:json)?/g, "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("No JSON in it: copy the chatbot's whole reply (from { to }).");
+  t = t.slice(a, b + 1);
+  try { return JSON.parse(t); } catch { /* try the usual chatbot slips */ }
+  try { return JSON.parse(t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/,\s*([}\]])/g, "$1")); }
+  catch (e) { throw new Error("The reply isn't valid JSON. Ask the chatbot: “Reply with the JSON object only.”"); }
+}
+
+function chatbotCardHTML(p) {
+  return `<details class="card" id="c-chatbot" ${p.story ? "" : "open"}><summary><b>✍️ Write it with ChatGPT or Claude</b> <span class="small muted">free, best quality</span></summary>
+    <ol class="steps small"><li>Tap <b>Copy prompt</b>, open ChatGPT or Claude, paste it and send.</li>
+    <li>Copy the chatbot's whole reply and paste it below.</li><li>Tap <b>Import &amp; animate</b>: the cloud checks it, fixes small slips and renders a preview.</li></ol>
+    <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="cb-copy">📋 Copy prompt</button>
+    <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>
+    <label>Paste the reply</label><textarea id="cb-reply" class="mono" rows="5" placeholder='{ "story": …, "shots": … }'></textarea>
+    <div class="row"><button class="btn primary" id="cb-import">Import &amp; animate</button></div></details>`;
+}
+
+function wireChatbot(p, lib, send) {
+  $("#cb-copy").onclick = async () => {
+    const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;
+    const text = buildPrompt(KIT.system, fill(KIT.tasks.full, { TREND: p.trend, TARGET: fmtNum(p.target_seconds), LIBRARY: libraryText(lib), CAST: want, NOTES: p.notes }), KIT.schemas.full);
+    toast((await copyText(text)) ? "Prompt copied: paste it into ChatGPT or Claude" : "Couldn't copy", "ok");
+  };
+  $("#cb-import").onclick = () => {
+    let obj;
+    try { obj = looseJSON($("#cb-reply").value); } catch (e) { toast(e.message, "bad"); return; }
+    if (!obj.story || !Array.isArray(obj.story.lines)) { toast("That reply has no story lines. Copy the whole reply.", "bad"); return; }
+    send({ mode: "import", reply: obj });
+  };
+}
+
 function scriptCardHTML(p, name) {
   const s = p.story, ready = p.shots && p.shots.shots, stale = !ready || p.shots_stale;
   return `<div class="card" id="c-script"><h2>Script</h2><div id="sc-body">
@@ -715,14 +752,15 @@ function researchHead(r, pending) {
 
 async function pgTrends(params) {
   await kit();
-  const [res, req, cur] = await Promise.all([readJSON("research/latest.json").catch(() => null), readJSON("research/request.json").catch(() => null),
-    readJSON("trends.json").catch(() => null)]);
+  const [res, req, cur, cfgFile] = await Promise.all([readJSON("research/latest.json").catch(() => null), readJSON("research/request.json").catch(() => null),
+    readJSON("trends.json").catch(() => null), readJSON("research/config.json").catch(() => null)]);
   const r = res ? res.data : null, t = cur ? cur.data : { trends: [] };
   const pending = req && req.data.requested_at > ((r && r.updated_at) || 0) ? req.data.requested_at : 0;
   const cats = r && r.categories ? Object.keys(r.categories) : [];
   let cat = (params && params.get("cat")) || "";
   page().innerHTML = `<p><a href="#/">← Home</a></p><h1>Viral trends</h1>
     <div class="card"><div id="vr-head">${researchHead(r, pending)}</div><div class="row" style="margin-top:8px"><button class="btn primary" id="vr-refresh" ${pending ? "disabled" : ""}>↻ Research now</button></div></div>
+    <div class="card" id="vr-mine"></div>
     <div id="vr-filter" class="row" style="flex-wrap:wrap;margin:6px 0"></div><div id="vr-ideas"></div><div id="vr-data"></div>
     <details class="card"><summary class="small">Manual research with any chatbot (Claude, ChatGPT…)</summary>
       <label>Focus (optional)</label><input id="t-focus" placeholder="e.g. pets, school, gaming"><div id="t-ai" style="margin-top:8px"></div>
@@ -750,6 +788,7 @@ async function pgTrends(params) {
       <div class="small muted" style="margin-top:6px">Top this week:</div>${(d.top || []).map(exampleHTML).join("")}</details>`).join("") : "";
   };
   draw();
+  drawMine(r, cfgFile);
   $("#vr-refresh").onclick = async () => {
     $("#vr-refresh").disabled = true;
     try { const now = Date.now() / 1000; await writeJSON("research/request.json", { requested_at: now }, "research request");
@@ -766,6 +805,23 @@ async function pgTrends(params) {
       toast(`${items.length} trends saved${d.searched_the_web ? "" : " (the AI couldn't search the web)"}`, "ok"); pgTrends();
     } });
   $$("[data-use]").forEach((b) => b.onclick = () => { const x = t.trends[+b.dataset.use]; location.hash = `#/new?trend=${encodeURIComponent(`${x.name}: ${x.format}\nIdea: ${x.story_idea}\nHook: ${x.example_hook}`)}`; });
+}
+
+function drawMine(r, cfgFile) {
+  const box = $("#vr-mine"); if (!box) return;
+  const handle = cfgFile ? cfgFile.data.channel || "" : "", m = r && r.channel;
+  const row = (v) => exampleHTML({ ...v, age_hours: 0, views_per_hour: null, outlier: null }).replace(/ · 0 h old · –\/hour/, ` · ${fmtN(v.views_per_day)}/day`);
+  box.innerHTML = `<h2>Your channel</h2>
+    ${m ? `<p class="small muted">${h(m.title)} · ${m.subscribers != null ? `${fmtN(m.subscribers)} subscribers · ` : ""}${m.analysed} recent uploads analysed · median ${fmtN(m.median_views_per_day)} views/day</p>
+      <p class="small">Your best quarter: median ${m.best_median_seconds} s long, ${(m.best_patterns || {}).question_titles_pct ?? "–"}% question titles · weakest quarter: median ${m.worst_median_seconds} s, ${(m.worst_patterns || {}).question_titles_pct ?? "–"}% question titles${m.shorts_vs_long ? ` · Shorts ${fmtN(m.shorts_vs_long.shorts)}/day vs long videos ${fmtN(m.shorts_vs_long.long)}/day (medians)` : ""}</p>
+      <details class="small"><summary>Best and weakest uploads</summary><div class="small muted">Best:</div>${m.best.map(row).join("")}<div class="small muted" style="margin-top:6px">Weakest:</div>${m.worst.map(row).join("")}</details>
+      <p class="small muted">${h(m.note)}</p>` : r && r.channel_error ? `<div class="notice bad small">${h(r.channel_error)}</div>` : `<p class="small muted">Add your channel so the ideas learn from what works for your audience (public numbers; uses the same YouTube key).</p>`}
+    <div class="row"><input id="vr-handle" placeholder="@yourchannel" value="${h(handle)}" style="flex:1"><button class="btn" id="vr-save">Save</button></div>`;
+  $("#vr-save").onclick = async () => {
+    const v = $("#vr-handle").value.trim(); if (!v) { toast("Type your channel's @handle", "bad"); return; }
+    try { await writeJSON("research/config.json", { channel: v, updated_at: Date.now() / 1000 }, "research: my channel");
+      toast("Saved: included in the next research (tap Research now)", "ok"); } catch (e) { toast(e.message, "bad"); }
+  };
 }
 
 function watchResearch(since) {

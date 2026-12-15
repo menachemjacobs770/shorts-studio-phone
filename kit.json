@@ -7,7 +7,8 @@
  "tasks": {
   "story": "Write ONE original animated Short.\n\nTREND TO BUILD ON\n[[TREND]]\n\nTARGET LENGTH: about [[TARGET]] seconds of animation.\n\nCHARACTER LIBRARY (reuse these by id; never put them in new_characters and never redesign them)\n[[LIBRARY]]\n\nCAST: [[CAST]]\n\nIf the idea names who is in it (for example \"a dog\"), the story is about exactly that: reuse a library\ncharacter only if it is that kind of character, and never carry over plot details from other stories.\nIf you need a character that is not in the library, design it in new_characters with a NEW id (not a library id).\nCharacters are drawn from simple parts, so design them with the allowed values only. Make each\ncharacter instantly readable: a strong main colour, a clear silhouette, a distinct voice\n(change pitch and speed so two characters never sound alike).\n\nHOW TO WRITE IT\n1. Premise: decide the ONE funny or surprising idea first. The first line sets it up; the ending pays it off.\n2. beats: hook, escalation (once or twice), twist, payoff (and an optional one-line button). A twist must be\n   set up by something the viewer saw or heard earlier.\n3. lines: roughly one line for every 3-4 seconds and one beat for every 6 seconds of the target. Each line answers or reacts to the line before it, or to something we see.\n\nDIALOGUE THAT SOUNDS REAL\n- Talk like real people: contractions, short sentences, one idea per line, most lines under 10 words.\n- Don't describe what the viewer can see: show it, and let the line react to it in the character's own words.\n- No line contradicts an earlier one, and nobody explains the joke.\n- Each character keeps their own personality and way of talking; a catchphrase at most once.\n\nDialogue speakers must be cast ids or \"narrator\" (an off-screen voice). Keep the total dialogue\nsayable in the target length (about 2.5 words per second, with room for silent visual gags).\n\nTHINGS THE ANIMATION CAN DRAW (props): pancake, frying_pan, phone, book, ball, cake, gift_box, coffee_cup, pizza, banana, apple, burger, ice_cream, donut, cookie, sign, trophy, balloon, laptop, guitar, skateboard, umbrella, toaster, plant, box, bucket, broom, alarm_clock, camera, flower, letter, money, crown, magnifier, lightbulb, fish, bone, cheese, carrot, egg, pillow, suitcase, seed, sprout, watering_can, flower_pot, water_drop, sun, globe, test_tube.\nFurniture: table, counter, stove, couch, desk, fridge, shelf. Build the joke around objects from these lists: anything else\ncannot be shown on screen. Objects are props, not characters, unless the idea says the object talks.\nIf the idea is told in the first person (\"I\", \"my\"), make that person an on-screen character\n(for example the owner) and keep what they do in the story.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
   "shots": "Turn this story into a shot list (storyboard) for the animation engine.\n\nSTORY\n[[STORY]]\n\nCAST\n[[CAST]]\n\nDirecting rules:\n- Total length about [[TARGET]] s: the shot durations must add up to within 15% of that.\n  Each shot 0.8-12 s; the first shot (the hook) 1-3 s.\n- Use every line of the story, in order, split across shots. A shot must be long enough to say its\n  lines (about 2.5 words per second) plus a short beat for the reaction.\n- Characters speaking in a shot should be on screen (put them in \"characters\"); \"narrator\" is off screen.\n- Vary shot sizes and camera moves; use close_up for reactions and punchlines, wide to set the scene.\n- Pick actions and expressions that SHOW the emotion of each moment. Use \"enter\" only when a character\n  ARRIVES in the scene (none if they are already there, and never in a close-up) and \"exit\" when they leave.\n  At most 4 characters per shot, each on a different position.\n- Sound effects land on actions (boing on jumps, thud on falls, whoosh on fast moves, ding on ideas).\n- Keep the same set for a scene; change set only when the story moves location.\n- SHOW the story with props: put the key objects in \"props\" (hand:<id>, head:<id>, floor:<position>,\n  on:<furniture id>) and move them with \"prop_moves\" (carry = pick up/hand over/put down,\n  throw, drop, pop = appear, vanish = eaten/gone). Props stay where they ended up in later shots.\n  Dress the set with furniture (table, counter, stove, couch, desk, fridge, shelf) at a floor position.\n  A prop's kind must really BE that object. If none of the kinds is the object you want, don't use a\n  stand-in (no lightbulb for a portal): show the moment with actions, expressions and a line instead.\n  A cast character is never also a prop.\n- Use \"steps\" only for CHANGES later in a shot (e.g. at 0.6 s throw, then at 1.2 s shocked), listing only\n  what changes; a step can also walk the character to a new position. No steps if nothing changes.\n- \"text\" is optional on-screen text (a key word, a number, \"MEANWHILE...\"); leave it out when not needed.\n- Keep it moving: no shot without an action, a reaction or a line; cut as soon as the beat lands.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]",
-  "trends": "Research what is going viral on YouTube Shorts, TikTok and Instagram Reels RIGHT NOW, and pick the\ntrends that an ORIGINAL animated cartoon channel could use.\n\nIf you can search the web, do it now (this week's trends, sounds, formats, memes, challenges) and say so in\nsearched_the_web. If you cannot search, use what you know, set searched_the_web to false, and prefer\nevergreen formats.\n\nFocus: [[FOCUS]]\n\nFor every trend give the reusable FORMAT (structure, joke pattern, theme), not a specific creator's video.\nOur versions use our own characters, script and visuals, so skip trends that only work with real people,\na copyrighted song or a specific brand. Be honest about freshness and evidence."
+  "trends": "Research what is going viral on YouTube Shorts, TikTok and Instagram Reels RIGHT NOW, and pick the\ntrends that an ORIGINAL animated cartoon channel could use.\n\nIf you can search the web, do it now (this week's trends, sounds, formats, memes, challenges) and say so in\nsearched_the_web. If you cannot search, use what you know, set searched_the_web to false, and prefer\nevergreen formats.\n\nFocus: [[FOCUS]]\n\nFor every trend give the reusable FORMAT (structure, joke pattern, theme), not a specific creator's video.\nOur versions use our own characters, script and visuals, so skip trends that only work with real people,\na copyrighted song or a specific brand. Be honest about freshness and evidence.",
+  "full": "Write ONE original animated Short in a single reply: first the STORY, then its SHOT LIST (the storyboard\nthe animation engine draws), as one JSON object {\"story\": {...}, \"shots\": {...}}. Take your time: a strong hook,\na clear premise, natural dialogue, and actions that SHOW what each line says.\n\nTREND TO BUILD ON\n[[TREND]]\n\nTARGET LENGTH: about [[TARGET]] seconds of animation.\n\nCHARACTER LIBRARY (reuse these by id; never put them in new_characters and never redesign them)\n[[LIBRARY]]\n\nCAST: [[CAST]]\n\nIf the idea names who is in it (for example \"a dog\"), the story is about exactly that: reuse a library\ncharacter only if it is that kind of character, and never carry over plot details from other stories.\nIf you need a character that is not in the library, design it in new_characters with a NEW id (not a library id).\nCharacters are drawn from simple parts, so design them with the allowed values only. Make each\ncharacter instantly readable: a strong main colour, a clear silhouette, a distinct voice\n(change pitch and speed so two characters never sound alike).\n\nHOW TO WRITE IT\n1. Premise: decide the ONE funny or surprising idea first. The first line sets it up; the ending pays it off.\n2. beats: hook, escalation (once or twice), twist, payoff (and an optional one-line button). A twist must be\n   set up by something the viewer saw or heard earlier.\n3. lines: roughly one line for every 3-4 seconds and one beat for every 6 seconds of the target. Each line answers or reacts to the line before it, or to something we see.\n\nDIALOGUE THAT SOUNDS REAL\n- Talk like real people: contractions, short sentences, one idea per line, most lines under 10 words.\n- Don't describe what the viewer can see: show it, and let the line react to it in the character's own words.\n- No line contradicts an earlier one, and nobody explains the joke.\n- Each character keeps their own personality and way of talking; a catchphrase at most once.\n\nDialogue speakers must be cast ids or \"narrator\" (an off-screen voice). Keep the total dialogue\nsayable in the target length (about 2.5 words per second, with room for silent visual gags).\n\nTHINGS THE ANIMATION CAN DRAW (props): pancake, frying_pan, phone, book, ball, cake, gift_box, coffee_cup, pizza, banana, apple, burger, ice_cream, donut, cookie, sign, trophy, balloon, laptop, guitar, skateboard, umbrella, toaster, plant, box, bucket, broom, alarm_clock, camera, flower, letter, money, crown, magnifier, lightbulb, fish, bone, cheese, carrot, egg, pillow, suitcase, seed, sprout, watering_can, flower_pot, water_drop, sun, globe, test_tube.\nFurniture: table, counter, stove, couch, desk, fridge, shelf. Build the joke around objects from these lists: anything else\ncannot be shown on screen. Objects are props, not characters, unless the idea says the object talks.\nIf the idea is told in the first person (\"I\", \"my\"), make that person an on-screen character\n(for example the owner) and keep what they do in the story.\nEXTRA NOTES FROM THE CREATOR\n[[NOTES]]\n\nTHEN THE SHOT LIST (in \"shots\")\n\nSTORY\n(the story above: number its lines 1, 2, 3 ...)\n\nCAST\n(the cast you chose above)\n\nDirecting rules:\n- Total length about [[TARGET]] s: the shot durations must add up to within 15% of that.\n  Each shot 0.8-12 s; the first shot (the hook) 1-3 s.\n- Put every line number in exactly one shot's \"lines\", in order (1, 2, 3 ...), usually one or two per shot.\n  A shot must be long enough to say its lines (about 2.5 words per second) plus a short beat for the reaction.\n- Characters speaking in a shot should be on screen (put them in \"characters\"); \"narrator\" is off screen.\n- Vary shot sizes and camera moves; use close_up for reactions and punchlines, wide to set the scene.\n- Pick actions and expressions that SHOW the emotion of each moment. Use \"enter\" only when a character\n  ARRIVES in the scene (none if they are already there, and never in a close-up) and \"exit\" when they leave.\n  At most 4 characters per shot, each on a different position.\n- Sound effects land on actions (boing on jumps, thud on falls, whoosh on fast moves, ding on ideas).\n- Keep the same set for a scene; change set only when the story moves location.\n- SHOW the story with props: put the key objects in \"props\" (hand:<id>, head:<id>, floor:<position>,\n  on:<furniture id>) and move them with \"prop_moves\" (carry = pick up/hand over/put down,\n  throw, drop, pop = appear, vanish = eaten/gone). Props stay where they ended up in later shots.\n  Dress the set with furniture (table, counter, stove, couch, desk, fridge, shelf) at a floor position.\n  A prop's kind must really BE that object. If none of the kinds is the object you want, don't use a\n  stand-in (no lightbulb for a portal): show the moment with actions, expressions and a line instead.\n  A cast character is never also a prop.\n- Use \"steps\" only for CHANGES later in a shot (e.g. at 0.6 s throw, then at 1.2 s shocked), listing only\n  what changes; a step can also walk the character to a new position. No steps if nothing changes.\n- \"text\" is optional on-screen text (a key word, a number, \"MEANWHILE...\"); leave it out when not needed.\n- Keep it moving: no shot without an action, a reaction or a line; cut as soon as the beat lands.\n"
  },
  "schemas": {
   "story": {
@@ -1036,6 +1037,942 @@
    "required": [
     "searched_the_web",
     "trends"
+   ]
+  },
+  "full": {
+   "type": "object",
+   "properties": {
+    "story": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "YouTube title, under 70 characters"
+      },
+      "logline": {
+       "type": "string",
+       "description": "the whole story in one sentence"
+      },
+      "trend_used": {
+       "type": "string",
+       "description": "which part of the trend inspired this (format, theme or joke structure)"
+      },
+      "originality_note": {
+       "type": "string",
+       "description": "why this is original and not a copy of the trend's source videos"
+      },
+      "new_characters": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "description": "short lowercase id, letters/digits/underscore, e.g. 'mango_cat'"
+         },
+         "name": {
+          "type": "string",
+          "description": "display name, original (not an existing cartoon or real person)"
+         },
+         "species": {
+          "type": "string",
+          "enum": [
+           "human",
+           "cat",
+           "dog",
+           "bird",
+           "bear",
+           "rabbit",
+           "fox",
+           "frog",
+           "mouse",
+           "pig",
+           "monster",
+           "robot",
+           "blob",
+           "alien"
+          ]
+         },
+         "personality": {
+          "type": "string",
+          "description": "one or two sentences: how they think, talk and react"
+         },
+         "catchphrase": {
+          "type": "string",
+          "description": "a short original line they often say, or empty string"
+         },
+         "design": {
+          "type": "object",
+          "properties": {
+           "body_shape": {
+            "type": "string",
+            "enum": [
+             "round",
+             "tall",
+             "short",
+             "square",
+             "pear",
+             "bean"
+            ]
+           },
+           "head_shape": {
+            "type": "string",
+            "enum": [
+             "round",
+             "oval",
+             "square",
+             "triangle",
+             "bean"
+            ]
+           },
+           "size": {
+            "type": "string",
+            "enum": [
+             "small",
+             "medium",
+             "large"
+            ]
+           },
+           "skin_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "colour as #RRGGBB (fur/skin/metal)"
+           },
+           "primary_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "colour as #RRGGBB (main outfit colour)"
+           },
+           "secondary_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "colour as #RRGGBB"
+           },
+           "accent_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "colour as #RRGGBB"
+           },
+           "eye_style": {
+            "type": "string",
+            "enum": [
+             "dot",
+             "round",
+             "big_cartoon",
+             "sleepy",
+             "angry",
+             "sparkly"
+            ]
+           },
+           "eyebrows": {
+            "type": "string",
+            "enum": [
+             "none",
+             "thin",
+             "thick",
+             "unibrow"
+            ]
+           },
+           "mouth_style": {
+            "type": "string",
+            "enum": [
+             "simple",
+             "wide",
+             "toothy",
+             "beak",
+             "snout"
+            ]
+           },
+           "ears": {
+            "type": "string",
+            "enum": [
+             "none",
+             "human",
+             "cat",
+             "dog_floppy",
+             "bear",
+             "rabbit",
+             "mouse",
+             "antenna"
+            ]
+           },
+           "hair": {
+            "type": "string",
+            "enum": [
+             "none",
+             "short",
+             "spiky",
+             "long",
+             "curly",
+             "bun",
+             "mohawk",
+             "ponytail"
+            ]
+           },
+           "hair_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "colour as #RRGGBB"
+           },
+           "outfit": {
+            "type": "string",
+            "enum": [
+             "none",
+             "tshirt",
+             "hoodie",
+             "dress",
+             "suit",
+             "overalls",
+             "uniform",
+             "cape",
+             "sweater"
+            ]
+           },
+           "accessory": {
+            "type": "string",
+            "enum": [
+             "none",
+             "glasses",
+             "sunglasses",
+             "hat",
+             "cap",
+             "bow",
+             "headphones",
+             "scarf",
+             "crown",
+             "backpack"
+            ]
+           },
+           "tail": {
+            "type": "string",
+            "enum": [
+             "none",
+             "cat",
+             "dog",
+             "fox",
+             "rabbit",
+             "pig",
+             "devil"
+            ]
+           }
+          },
+          "required": [
+           "body_shape",
+           "head_shape",
+           "size",
+           "skin_color",
+           "primary_color",
+           "secondary_color",
+           "accent_color",
+           "eye_style",
+           "eyebrows",
+           "mouth_style",
+           "ears",
+           "hair",
+           "hair_color",
+           "outfit",
+           "accessory",
+           "tail"
+          ]
+         },
+         "voice": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "string",
+            "enum": [
+             "kokoro:af_alloy",
+             "kokoro:af_aoede",
+             "kokoro:af_bella",
+             "kokoro:af_heart",
+             "kokoro:af_jessica",
+             "kokoro:af_kore",
+             "kokoro:af_nicole",
+             "kokoro:af_nova",
+             "kokoro:af_river",
+             "kokoro:af_sarah",
+             "kokoro:af_sky",
+             "kokoro:am_adam",
+             "kokoro:am_echo",
+             "kokoro:am_eric",
+             "kokoro:am_fenrir",
+             "kokoro:am_liam",
+             "kokoro:am_michael",
+             "kokoro:am_onyx",
+             "kokoro:am_puck",
+             "kokoro:am_santa",
+             "kokoro:bf_alice",
+             "kokoro:bf_emma",
+             "kokoro:bf_isabella",
+             "kokoro:bf_lily",
+             "kokoro:bm_daniel",
+             "kokoro:bm_fable",
+             "kokoro:bm_george",
+             "kokoro:bm_lewis"
+            ]
+           },
+           "pitch": {
+            "type": "number",
+            "description": "semitones up/down from the base voice, -6 to 6"
+           },
+           "speed": {
+            "type": "number",
+            "description": "speaking speed, 0.7 (slow) to 1.5 (fast)"
+           }
+          },
+          "required": [
+           "base",
+           "pitch",
+           "speed"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "name",
+         "species",
+         "personality",
+         "catchphrase",
+         "design",
+         "voice"
+        ]
+       },
+       "description": "characters to create; empty if the library cast is enough"
+      },
+      "cast": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "description": "character id"
+       },
+       "description": "every character who appears or speaks"
+      },
+      "premise": {
+       "type": "string",
+       "description": "the ONE funny or surprising idea the whole Short is built on, and how the ending pays it off (one sentence, written before the beats)"
+      },
+      "beats": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "beat": {
+          "type": "string",
+          "enum": [
+           "hook",
+           "setup",
+           "escalation",
+           "twist",
+           "payoff",
+           "button"
+          ]
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "beat",
+         "summary"
+        ]
+       },
+       "description": "the story structure, in order",
+       "minItems": 2
+      },
+      "lines": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "speaker": {
+          "type": "string",
+          "description": "a cast character id, or 'narrator'"
+         },
+         "text": {
+          "type": "string",
+          "description": "what is said aloud; short, punchy"
+         },
+         "emotion": {
+          "type": "string",
+          "enum": [
+           "neutral",
+           "happy",
+           "laughing",
+           "excited",
+           "sad",
+           "crying",
+           "angry",
+           "furious",
+           "scared",
+           "surprised",
+           "shocked",
+           "confused",
+           "smug",
+           "embarrassed",
+           "bored",
+           "sleepy",
+           "disgusted",
+           "love",
+           "determined",
+           "sneaky"
+          ],
+          "description": "how the speaker feels saying it; it must fit the words"
+         }
+        },
+        "required": [
+         "speaker",
+         "text",
+         "emotion"
+        ]
+       },
+       "description": "all dialogue in order",
+       "minItems": 2
+      },
+      "description": {
+       "type": "string",
+       "description": "YouTube description, 1-3 sentences"
+      },
+      "hashtags": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "description": "hashtag without spaces, e.g. #animation"
+       }
+      }
+     },
+     "required": [
+      "title",
+      "logline",
+      "trend_used",
+      "originality_note",
+      "new_characters",
+      "cast",
+      "premise",
+      "beats",
+      "lines",
+      "description",
+      "hashtags"
+     ]
+    },
+    "shots": {
+     "type": "object",
+     "properties": {
+      "shots": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "description": {
+          "type": "string",
+          "description": "what the viewer sees, under 12 words (for the storyboard)"
+         },
+         "set": {
+          "type": "string",
+          "enum": [
+           "bedroom",
+           "living_room",
+           "kitchen",
+           "classroom",
+           "school_hallway",
+           "office",
+           "park",
+           "street",
+           "forest",
+           "beach",
+           "supermarket",
+           "gym",
+           "space",
+           "stage",
+           "backyard",
+           "restaurant",
+           "bus",
+           "castle",
+           "underwater",
+           "desert"
+          ]
+         },
+         "duration": {
+          "type": "number",
+          "description": "seconds, 0.8 to 12"
+         },
+         "camera": {
+          "type": "object",
+          "properties": {
+           "size": {
+            "type": "string",
+            "enum": [
+             "wide",
+             "medium",
+             "close_up",
+             "extreme_close_up",
+             "two_shot",
+             "over_shoulder"
+            ]
+           },
+           "move": {
+            "type": "string",
+            "enum": [
+             "static",
+             "pan_left",
+             "pan_right",
+             "push_in",
+             "pull_out",
+             "tilt_up",
+             "tilt_down",
+             "shake",
+             "whip_pan"
+            ]
+           }
+          },
+          "required": [
+           "size",
+           "move"
+          ]
+         },
+         "characters": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "cast character id"
+            },
+            "position": {
+             "type": "string",
+             "enum": [
+              "far_left",
+              "left",
+              "center",
+              "right",
+              "far_right"
+             ]
+            },
+            "action": {
+             "type": "string",
+             "enum": [
+              "idle",
+              "talk",
+              "walk",
+              "run",
+              "jump",
+              "wave",
+              "point",
+              "shrug",
+              "facepalm",
+              "cheer",
+              "dance",
+              "laugh",
+              "cry",
+              "fall",
+              "sit",
+              "sleep",
+              "eat",
+              "think",
+              "gasp",
+              "celebrate",
+              "sneak",
+              "hide",
+              "spin",
+              "slip",
+              "panic",
+              "throw",
+              "reach",
+              "flip",
+              "double_take",
+              "take_hit",
+              "nod",
+              "shake_head"
+             ]
+            },
+            "expression": {
+             "type": "string",
+             "enum": [
+              "neutral",
+              "happy",
+              "laughing",
+              "excited",
+              "sad",
+              "crying",
+              "angry",
+              "furious",
+              "scared",
+              "surprised",
+              "shocked",
+              "confused",
+              "smug",
+              "embarrassed",
+              "bored",
+              "sleepy",
+              "disgusted",
+              "love",
+              "determined",
+              "sneaky"
+             ]
+            },
+            "enter": {
+             "type": "string",
+             "enum": [
+              "none",
+              "from_left",
+              "from_right",
+              "drop_in",
+              "pop_in"
+             ],
+             "description": "only when they ARRIVE in the scene; none if they are already there"
+            },
+            "facing": {
+             "type": "string",
+             "enum": [
+              "left",
+              "right",
+              "camera"
+             ]
+            },
+            "exit": {
+             "type": "string",
+             "enum": [
+              "none",
+              "to_left",
+              "to_right",
+              "jump_out",
+              "pop_out"
+             ]
+            },
+            "steps": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "at": {
+                "type": "number",
+                "description": "seconds from the start of this shot"
+               },
+               "action": {
+                "type": "string",
+                "enum": [
+                 "idle",
+                 "talk",
+                 "walk",
+                 "run",
+                 "jump",
+                 "wave",
+                 "point",
+                 "shrug",
+                 "facepalm",
+                 "cheer",
+                 "dance",
+                 "laugh",
+                 "cry",
+                 "fall",
+                 "sit",
+                 "sleep",
+                 "eat",
+                 "think",
+                 "gasp",
+                 "celebrate",
+                 "sneak",
+                 "hide",
+                 "spin",
+                 "slip",
+                 "panic",
+                 "throw",
+                 "reach",
+                 "flip",
+                 "double_take",
+                 "take_hit",
+                 "nod",
+                 "shake_head"
+                ]
+               },
+               "expression": {
+                "type": "string",
+                "enum": [
+                 "neutral",
+                 "happy",
+                 "laughing",
+                 "excited",
+                 "sad",
+                 "crying",
+                 "angry",
+                 "furious",
+                 "scared",
+                 "surprised",
+                 "shocked",
+                 "confused",
+                 "smug",
+                 "embarrassed",
+                 "bored",
+                 "sleepy",
+                 "disgusted",
+                 "love",
+                 "determined",
+                 "sneaky"
+                ]
+               },
+               "position": {
+                "type": "string",
+                "enum": [
+                 "far_left",
+                 "left",
+                 "center",
+                 "right",
+                 "far_right"
+                ],
+                "description": "where the character walks to"
+               }
+              },
+              "required": [
+               "at"
+              ]
+             },
+             "description": "only later CHANGES in this shot (a new action, expression or spot), in time order; list only what changes"
+            }
+           },
+           "required": [
+            "id",
+            "position",
+            "action",
+            "expression",
+            "enter"
+           ]
+          },
+          "description": "at most 4 characters on screen"
+         },
+         "props": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "short lowercase id, e.g. pancake or pan"
+            },
+            "kind": {
+             "type": "string",
+             "enum": [
+              "pancake",
+              "frying_pan",
+              "phone",
+              "book",
+              "ball",
+              "cake",
+              "gift_box",
+              "coffee_cup",
+              "pizza",
+              "banana",
+              "apple",
+              "burger",
+              "ice_cream",
+              "donut",
+              "cookie",
+              "sign",
+              "trophy",
+              "balloon",
+              "laptop",
+              "guitar",
+              "skateboard",
+              "umbrella",
+              "toaster",
+              "plant",
+              "box",
+              "bucket",
+              "broom",
+              "alarm_clock",
+              "camera",
+              "flower",
+              "letter",
+              "money",
+              "crown",
+              "magnifier",
+              "lightbulb",
+              "fish",
+              "bone",
+              "cheese",
+              "carrot",
+              "egg",
+              "pillow",
+              "suitcase",
+              "seed",
+              "sprout",
+              "watering_can",
+              "flower_pot",
+              "water_drop",
+              "sun",
+              "globe",
+              "test_tube",
+              "table",
+              "counter",
+              "stove",
+              "couch",
+              "desk",
+              "fridge",
+              "shelf"
+             ]
+            },
+            "label": {
+             "type": "string",
+             "description": "text printed on it (signs, books, boxes) or empty"
+            },
+            "start": {
+             "type": "string",
+             "description": "where it is: hand:<character id> | head:<character id> | floor:<position> | on:<furniture id> | offscreen"
+            }
+           },
+           "required": [
+            "id",
+            "kind",
+            "label",
+            "start"
+           ]
+          },
+          "description": "objects and furniture in the scene when the shot starts (props from earlier shots stay where they ended up and need not be repeated)"
+         },
+         "prop_moves": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "at": {
+             "type": "number",
+             "description": "seconds from the start of this shot"
+            },
+            "prop": {
+             "type": "string",
+             "description": "id of a prop in this shot"
+            },
+            "to": {
+             "type": "string",
+             "description": "where it is: hand:<character id> | head:<character id> | floor:<position> | on:<furniture id> | offscreen"
+            },
+            "how": {
+             "type": "string",
+             "enum": [
+              "carry",
+              "throw",
+              "drop",
+              "pop",
+              "vanish"
+             ]
+            }
+           },
+           "required": [
+            "at",
+            "prop",
+            "to",
+            "how"
+           ]
+          },
+          "description": "objects changing place during this shot, in time order"
+         },
+         "lines": {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "description": "a story line number (1 = the first line)"
+          },
+          "description": "numbers of the story lines spoken in this shot, in order (empty if nobody speaks)"
+         },
+         "sfx": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string",
+             "enum": [
+              "whoosh",
+              "ding",
+              "pop",
+              "riser",
+              "boing",
+              "thud",
+              "crash",
+              "sparkle",
+              "buzzer",
+              "record_scratch",
+              "splat",
+              "chomp"
+             ]
+            },
+            "at": {
+             "type": "number",
+             "description": "seconds from the start of this shot"
+            }
+           },
+           "required": [
+            "name",
+            "at"
+           ]
+          }
+         },
+         "text": {
+          "type": "string",
+          "description": "short on-screen text, at most 28 characters: the key fact, word or number of this shot (or empty)"
+         },
+         "time_of_day": {
+          "type": "string",
+          "enum": [
+           "day",
+           "sunset",
+           "night"
+          ]
+         },
+         "transition_in": {
+          "type": "string",
+          "enum": [
+           "cut",
+           "fade",
+           "slide",
+           "whip",
+           "zoom",
+           "iris"
+          ]
+         },
+         "caption_emphasis": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "description": "a word or short phrase from this shot's dialogue to highlight"
+          }
+         }
+        },
+        "required": [
+         "description",
+         "set",
+         "duration",
+         "camera",
+         "characters",
+         "props",
+         "prop_moves",
+         "lines",
+         "sfx"
+        ]
+       },
+       "description": "between 3 and 30 shots, in order",
+       "minItems": 3
+      },
+      "music": {
+       "type": "string",
+       "enum": [
+        "playful",
+        "sneaky",
+        "sweet",
+        "tense",
+        "none"
+       ],
+       "description": "background music mood for the whole Short"
+      }
+     },
+     "required": [
+      "shots",
+      "music"
+     ]
+    }
+   },
+   "required": [
+    "story",
+    "shots"
    ]
   },
   "character": {
