@@ -61,11 +61,35 @@ async function readJSON(path) {
 // Commits name the owner's private GitHub "noreply" address, never the account's real e-mail
 // (without this, GitHub stamps app commits with the account's primary e-mail address).
 function identity() { const o = (cfg().owner || "").trim(); return { name: o || "Animation Studio", email: `${o || "animation-studio"}@users.noreply.github.com` }; }
-async function writeJSON(path, data, message, sha) {
-  if (sha === undefined) { const cur = await gh(`${repoPath()}/contents/${path}`); sha = cur && !Array.isArray(cur) ? cur.sha : null; }
-  const who = identity();
-  return gh(`${repoPath()}/contents/${path}`, { method: "PUT",
-    body: { message, content: b64encode(JSON.stringify(data, null, 1) + "\n"), committer: who, author: who, ...(sha ? { sha } : {}) } });
+// Every write needs the file's current version ("sha"). The cloud commits to the same branch (sometimes the same
+// file) at any moment, and GitHub can briefly hand out a stale version right after a commit, so a write may be
+// refused with 409 or 422. Writes therefore go one at a time (a double tap can't race itself), and a refused
+// write reads the file again and retries with back-off. With an explicit sha (null = "must be a new file") a
+// conflict is final: that caller asked not to overwrite.
+let WRITES = Promise.resolve();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CONFLICT = [409, 422], TRANSIENT = [500, 502, 503, 504];
+function writeJSON(path, data, message, sha) {
+  const job = WRITES.then(() => writeNow(path, data, message, sha));
+  WRITES = job.catch(() => {});
+  return job;
+}
+async function writeNow(path, data, message, sha, tries = 6) {
+  const who = identity(), content = b64encode(JSON.stringify(data, null, 1) + "\n"), blind = sha === undefined;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      if (blind) { const cur = await gh(`${repoPath()}/contents/${path}`); sha = cur && !Array.isArray(cur) ? cur.sha : null; }
+      return await gh(`${repoPath()}/contents/${path}`, { method: "PUT", body: { message, content, committer: who, author: who, ...(sha ? { sha } : {}) } });
+    } catch (e) {
+      const again = e instanceof GHError ? (TRANSIENT.includes(e.status) || (blind && CONFLICT.includes(e.status))) : e instanceof TypeError;
+      if (!again || attempt >= tries) {
+        if (e instanceof GHError && CONFLICT.includes(e.status))
+          throw new GHError(`GitHub was busy saving other changes to ${path} and refused this one ${attempt} times. Nothing was lost: try again in a minute.`, e.status);
+        throw e;
+      }
+      await sleep(Math.min(8000, 600 * 2 ** (attempt - 1)) + Math.random() * 500);
+    }
+  }
 }
 async function listDir(path) { const r = await gh(`${repoPath()}/contents/${path}`); return Array.isArray(r) ? r.filter((f) => f.name.endsWith(".json")) : []; }
 
@@ -284,15 +308,51 @@ async function pgNew(params) {
 
 // ------------------------------------------------------------------ AI assistant (own model on GitHub Actions)
 const PRESETS = { funnier: "Funnier", faster: "Faster", ending: "New ending", clearer: "Clearer without sound" };
+// The phone writes one file per request, ai/<project>.json; the cloud owns ai_results/<project>.json (an
+// earlier version also wrote a "queued" note there, racing the cloud's own progress commits: GitHub 409).
+// A newer request replaces the one being written (the cloud stops that one within seconds). The same request
+// twice (a double tap, tapping again after reopening the app) is sent once: it has the same fingerprint.
+const FRESH = 6 * 3600;
+const SENT_KEY = (id) => `animstudio.sent.${id}`, REPLY_KEY = (id) => `animstudio.reply.${id}`;
+function fingerprint(x) {
+  const s = JSON.stringify([x.mode, x.idea || "", x.message || "", x.shot ?? "", x.redo || "", x.stop_after || "", x.reply || null]);
+  let a = 0x811c9dc5, b = 0x9747b28c;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519); }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+function sentBefore(id) { try { return JSON.parse(localStorage.getItem(SENT_KEY(id)) || "null"); } catch { return null; } }
 async function askAI(p, lib, extra) {
+  const what = { mode: "new", idea: p.trend, ...extra }, fp = fingerprint(what), now = Date.now() / 1000;
+  const [cur, res] = await Promise.all([readJSON(`ai/${p.id}.json`).catch(() => null), readJSON(`ai_results/${p.id}.json`).catch(() => null)]);
+  const prev = cur && cur.data, out = res && res.data, mine = sentBefore(p.id);
+  const busyOther = (rid) => !!(out && BUSY.includes(out.state) && out.request_id !== rid && now - (out.updated_at || 0) < 100 * 60);
+  const same = (prev && prev.fingerprint === fp && now - (prev.requested_at || 0) < FRESH && prev.request_id)
+    || (mine && mine.fp === fp && now - mine.at < FRESH && mine.rid);
+  if (same) {
+    const answer = out && out.request_id === same ? out : null;
+    const stillWaiting = answer ? BUSY.includes(answer.state) : now - ((prev && prev.request_id === same && prev.requested_at) || (mine && mine.at) || 0) < 15 * 60;
+    if (stillWaiting) return { rid: same, at: (prev && prev.requested_at) || (mine && mine.at) || now, again: true, replaced: busyOther(same) };
+  }
   const rid = `${Date.now().toString(36)}${Math.random().toString(16).slice(2, 6)}`;
   const req = { request_id: rid, mode: "new", idea: p.trend, target_seconds: p.target_seconds, notes: p.notes || "",
     wanted_cast: p.wanted_cast || [], chat: (p.chat || []).slice(-8), project: { story: p.story, shots: p.shots },
-    library: lib, apply: "repo", preview: true, requested_at: Date.now() / 1000, ...extra };
-  await writeJSON(`ai_results/${p.id}.json`, { project: p.id, state: "queued", request_id: rid, mode: req.mode,
-    message: req.message || "", updated_at: Date.now() / 1000 }, `ai queued ${p.id}`);
+    library: lib, apply: "repo", preview: true, requested_at: now, fingerprint: fp, ...extra };
   await writeJSON(`ai/${p.id}.json`, req, `ai ${req.mode} ${p.id}`);
-  return rid;
+  try { localStorage.setItem(SENT_KEY(p.id), JSON.stringify({ rid, fp, at: now, mode: req.mode })); } catch { /* private mode */ }
+  return { rid, at: now, replaced: busyOther(rid) };
+}
+// What the cloud is doing for this project: its own answer, or the request it hasn't started yet.
+function aiNow(reqFile, resFile) {
+  const req = reqFile && reqFile.data, res = resFile && resFile.data, now = Date.now() / 1000;
+  if (req && req.request_id && (!res || res.request_id !== req.request_id) && !(res && res.state === "queued")
+      && now - (req.requested_at || 0) < FRESH)
+    return { state: "queued", request_id: req.request_id, mode: req.mode, requested_at: req.requested_at, updated_at: req.requested_at,
+      after_previous: !!(res && BUSY.includes(res.state)) };
+  return res || null;
+}
+function keepReplyUntilDone(id, d) {     // the pasted chatbot reply stays on this phone until the cloud imported it
+  const mine = sentBefore(id);
+  if (d && d.state === "done" && d.mode === "import" && mine && mine.rid === d.request_id) localStorage.removeItem(REPLY_KEY(id));
 }
 
 function aiCard(p) {
@@ -312,14 +372,14 @@ function aiCard(p) {
 const BUSY = ["queued", "thinking", "rendering"];
 const fmtDur = (s) => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), x = s % 60;
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m ? `${m} min ${String(x).padStart(2, "0")} s` : `${x} s`; };
-let AISTATE = null;
+let AISTATE = null, AISENDING = false;
 
 function aiProgressHTML(r) {
   const now = Date.now() / 1000;
   const since = r.requested_at || r.started_at || r.updated_at || now;
   const steps = r.steps || [];
   const total = r.steps_total || steps.length, done = r.steps_done || 0;
-  const head = r.state === "queued" ? "Waiting for a cloud machine" : (r.stage || "Working");
+  const head = r.state === "queued" ? (r.after_previous ? "Sent · the cloud is stopping the earlier request first" : "Sent · waiting for a cloud machine") : (r.stage || "Working");
   const stepRows = steps.map((st) => {
     const mark = st.state === "done" ? "✓" : st.state === "active" ? "●" : "○";
     const t = st.state === "done" && st.started_at && st.ended_at ? fmtDur(st.ended_at - st.started_at)
@@ -390,6 +450,7 @@ function watchAI(id, rid) {
     }
     if (!showAI(d)) {
       stopAIWatch();
+      keepReplyUntilDone(id, d);
       if (d.state === "done") { notify(true, "Your Short is ready"); await pgProject(id, { just_finished: true }); }
       else notify(false, "The assistant couldn't finish");
     }
@@ -397,13 +458,22 @@ function watchAI(id, rid) {
   AITIMER = setInterval(poll, 15000);
 }
 
+// Two watchers can refresh the page at the same moment (the AI card and the render card both see the cloud
+// finish): only the newest refresh draws, and "just finished" is remembered for a minute so the ready note
+// isn't lost to the other refresh.
+let PGSEQ = 0;
+const FINISHED = {};
 async function pgProject(id, opts = {}) {
+  const seq = ++PGSEQ;
+  if (opts.just_finished) FINISHED[id] = Date.now();
+  const justFinished = !!opts.just_finished || Date.now() - (FINISHED[id] || 0) < 60000;
   clearInterval(TIMER); stopAIWatch();
-  if (!opts.just_finished) document.title = "Animation Studio";   // keep the ✓/✗ from the notification
+  if (!justFinished) document.title = "Animation Studio";   // keep the ✓/✗ from the notification
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch { /* ignore */ }
   await kit();
-  const [pr, lib, st, air] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`),
-    readJSON(`ai_results/${id}.json`).catch(() => null)]);
+  const [pr, lib, st, air, aiq] = await Promise.all([readJSON(`projects/${id}.json`), characters(), readJSON(`status/${id}.json`),
+    readJSON(`ai_results/${id}.json`).catch(() => null), readJSON(`ai/${id}.json`).catch(() => null)]);
+  if (seq !== PGSEQ) return;                   // a newer refresh is drawing the page
   if (!pr) { page().innerHTML = `<div class="notice bad">Project not found.</div>`; return; }
   const p = pr.data, story = p.story, shots = p.shots && p.shots.shots;
   const name = (c) => c === KIT.limits.NARRATOR ? "Narrator" : (lib[c] || {}).name || c;
@@ -418,11 +488,17 @@ async function pgProject(id, opts = {}) {
     </details>
     <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>`;
 
+  // one request at a time: every AI button is off while it's being sent, and askAI() won't send the same twice
+  const aiButtons = (off) => $$("#ai-send, #cb-import, #sc-animate, [data-preset]").forEach((b) => { b.disabled = off; });
   const send = async (extra) => {
-    $("#ai-send").disabled = true;
-    try { const rid = await askAI(p, lib, extra); toast("Sent to your AI assistant", "ok");
-      showAI({ state: "queued" }); watchAI(id, rid); }
-    catch (e) { toast(e.message, "bad"); $("#ai-send").disabled = false; }
+    if (AISENDING) return;
+    AISENDING = true; aiButtons(true);
+    try { const r = await askAI(p, lib, extra);
+      toast(r.again ? "Already sent: the cloud has it, no need to send it again" : r.replaced ? "Sent: it replaces the request that was running" : "Sent to your AI assistant", "ok");
+      showAI({ state: "queued", request_id: r.rid, mode: extra.mode, requested_at: r.at, updated_at: r.at, after_previous: !!r.replaced });
+      watchAI(id, r.rid); }
+    catch (e) { toast(e.message, "bad"); }
+    finally { AISENDING = false; aiButtons(false); }
   };
   $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
   if (story) wireScript(p, name, save, send);
@@ -434,7 +510,9 @@ async function pgProject(id, opts = {}) {
     if (scope !== "") return send({ mode: "shot", shot: +scope, message: msg });
     send({ mode: "revise", message: msg });
   };
-  if (showAI(air && air.data ? { ...air.data, just_finished: !!opts.just_finished } : null)) watchAI(id, air.data.request_id);
+  const cur = aiNow(aiq, air);
+  keepReplyUntilDone(id, cur);
+  if (showAI(cur ? { ...cur, just_finished: justFinished } : null)) watchAI(id, cur.request_id);
 
   if ($("#s-ai")) aiStep($("#s-ai"), { id: "st", prompt: async () => {
     const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;
@@ -600,16 +678,21 @@ function looseJSON(text) {
 }
 
 function chatbotCardHTML(p) {
-  return `<details class="card" id="c-chatbot" ${p.story ? "" : "open"}><summary><b>✍️ Write it with ChatGPT or Claude</b> <span class="small muted">free, best quality</span></summary>
+  const kept = localStorage.getItem(REPLY_KEY(p.id));
+  return `<details class="card" id="c-chatbot" ${!p.story || kept ? "open" : ""}><summary><b>✍️ Write it with ChatGPT or Claude</b> <span class="small muted">free, best quality</span></summary>
     <ol class="steps small"><li>Tap <b>Copy prompt</b>, open ChatGPT or Claude, paste it and send.</li>
     <li>Copy the chatbot's whole reply and paste it below.</li><li>Tap <b>Import &amp; animate</b>: the cloud checks it, fixes small slips and renders a preview.</li></ol>
     <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="cb-copy">📋 Copy prompt</button>
     <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>
     <label>Paste the reply</label><textarea id="cb-reply" class="mono" rows="5" placeholder='{ "story": …, "shots": … }'></textarea>
+    <p class="small muted" id="cb-kept">${kept ? "Your pasted reply is kept on this phone until it's imported." : ""}</p>
     <div class="row"><button class="btn primary" id="cb-import">Import &amp; animate</button></div></details>`;
 }
 
 function wireChatbot(p, lib, send) {
+  const ta = $("#cb-reply"), key = REPLY_KEY(p.id), kept = localStorage.getItem(key);
+  if (kept && !ta.value) ta.value = kept;
+  ta.oninput = () => { try { if (ta.value.trim()) localStorage.setItem(key, ta.value); else localStorage.removeItem(key); } catch { /* storage full or private mode */ } };
   $("#cb-copy").onclick = async () => {
     const want = (p.wanted_cast || []).length ? p.wanted_cast.join(", ") : KIT.any_cast;
     const text = buildPrompt(KIT.system, fill(KIT.tasks.full, { TREND: p.trend, TARGET: fmtNum(p.target_seconds), LIBRARY: libraryText(lib), CAST: want, NOTES: p.notes }), KIT.schemas.full);
@@ -617,7 +700,8 @@ function wireChatbot(p, lib, send) {
   };
   $("#cb-import").onclick = () => {
     let obj;
-    try { obj = looseJSON($("#cb-reply").value); } catch (e) { toast(e.message, "bad"); return; }
+    try { localStorage.setItem(key, ta.value); } catch { /* storage full or private mode */ }
+    try { obj = looseJSON(ta.value); } catch (e) { toast(e.message, "bad"); return; }
     if (!obj.story || !Array.isArray(obj.story.lines)) { toast("That reply has no story lines. Copy the whole reply.", "bad"); return; }
     send({ mode: "import", reply: obj });
   };
