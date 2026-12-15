@@ -234,7 +234,7 @@ async function pgSettings() {
 async function pgHome() {
   if (!cfg().token) { location.hash = "#/settings"; return; }
   page().innerHTML = `<h1>Your animated Shorts</h1>
-    <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/new">＋ New Short</a><a class="btn" href="#/trends">Viral trends</a></div>
+    <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/new">＋ New Short</a><a class="btn" href="#/trends">Viral trends</a><a class="btn" href="#/characters">Characters &amp; voices</a></div>
     <div class="card"><h2>Projects</h2><div id="h-list" class="list"><p class="muted">Loading…</p></div></div>
     <div class="card"><h2>Characters</h2><div id="h-chars" class="muted small">Loading…</div></div>`;
   const [files, lib] = await Promise.all([listDir("projects"), characters()]);
@@ -252,11 +252,12 @@ async function pgNew(params) {
   const cs = Object.values(lib);
   page().innerHTML = `<h1>New animated Short</h1><div class="card">
     <label>Trend or story idea</label><textarea id="n-trend" rows="4" placeholder="e.g. 'POV: you said one more episode' or: a pet who thinks it's a chef">${h(params.get("trend") || "")}</textarea>
-    <label>Length</label><select id="n-len">${[15, 20, 30, 45, 60].map((s) => `<option value="${s}" ${s === 30 ? "selected" : ""}>${s} seconds</option>`).join("")}</select>
+    <label>Length</label><select id="n-len">${[15, 20, 30, 45, 60].map((s) => `<option value="${s}" ${s === [15, 20, 30, 45, 60].reduce((a, b) => (Math.abs(b - (+params.get("len") || 30)) < Math.abs(a - (+params.get("len") || 30)) ? b : a)) ? "selected" : ""}>${s} seconds</option>`).join("")}</select>
     ${cs.length ? `<label>Cast from your library (optional)</label><div>${cs.map((c) => `<label class="chip"><input type="checkbox" class="n-cast" value="${h(c.id)}" style="width:auto"> ${h(c.name)}</label>`).join("")}</div>` : ""}
-    <label>Tone</label><div>${["silly", "dry & witty", "sweet", "chaotic", "spooky-fun", "educational"].map((t, i) => `<label class="chip"><input type="radio" name="n-tone" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
+    <label>Tone</label><div>${["silly", "dry & witty", "sweet", "chaotic", "spooky-fun", "educational"].map((t, i) => `<label class="chip"><input type="radio" name="n-tone" value="${h(t)}" ${(params.get("tone") ? t === params.get("tone") : !i) ? "checked" : ""} style="width:auto"> ${h(t)}</label>`).join("")}</div>
     <label>Ending</label><div>${["surprise twist", "wholesome", "it backfires", "callback to the start", "aha recap"].map((t, i) => `<label class="chip"><input type="radio" name="n-end" value="${h(t)}" ${i ? "" : "checked"} style="width:auto"> ${h(t)}</label>`).join("")}</div>
     <label>Notes for the AI (optional)</label><input id="n-notes">
+    <label class="chip" style="margin-top:10px"><input type="checkbox" id="n-review" style="width:auto" ${localStorage.getItem("animstudio.review") === "1" ? "checked" : ""}> Let me review the script before animating</label>
     <div class="row" style="margin-top:14px"><button class="btn primary" id="n-ai">✨ Write it for me</button><button class="btn" id="n-go">Create (copy &amp; paste AI)</button></div>
     <p class="small muted">“Write it for me” runs your own AI model on GitHub: story, characters, shots and a preview video, usually in 10-30 minutes. You can close the app meanwhile. “Educational” teaches one true fact, shown with on-screen text.</p></div>`;
   const toneNotes = () => `Tone: ${($("input[name=n-tone]:checked") || {}).value || "silly"}. Ending: ${($("input[name=n-end]:checked") || {}).value || "surprise twist"}.`;
@@ -273,7 +274,9 @@ async function pgNew(params) {
     $("#n-go").disabled = $("#n-ai").disabled = true;
     try {
       await writeJSON(`projects/${id}.json`, p, `new project ${id}`, null);
-      if (ai) await askAI(p, lib, { mode: "new" });
+      const review = !!($("#n-review") || {}).checked;
+      localStorage.setItem("animstudio.review", review ? "1" : "0");
+      if (ai) await askAI(p, lib, review ? { mode: "new", stop_after: "story", preview: false } : { mode: "new" });
       location.hash = `#/p/${id}`;
     } catch (e) { toast(e.message, "bad"); $("#n-go").disabled = $("#n-ai").disabled = false; }
   };
@@ -351,7 +354,8 @@ function showAI(r) {
   if (!r) { el.innerHTML = ""; return false; }
   if (busy) { el.innerHTML = aiProgressHTML(r); return true; }
   if (r.state === "done") {
-    el.innerHTML = r.just_finished ? `<div class="notice ok"><b>✓ Your Short is ready.</b> ${r.render_failed ? "The story and shots are saved, but the preview video failed: tap “Quick preview” to try again." : "The preview is in “Render in the cloud” below: tap “▶ Play”."}${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>` : "";
+    el.innerHTML = r.just_finished && r.shots === null ? `<div class="notice ok"><b>✓ Your script is ready.</b> Read it in “Script” below, edit anything, then tap “▶ Animate this script”.${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>`
+      : r.just_finished ? `<div class="notice ok"><b>✓ Your Short is ready.</b> ${r.render_failed ? "The story and shots are saved, but the preview video failed: tap “Quick preview” to try again." : "The preview is in “Render in the cloud” below: tap “▶ Play”."}${r.seconds ? ` Writing took ${fmtDur(r.seconds)}.` : ""}</div>` : "";
     return false;
   }
   el.innerHTML = `<div class="notice bad"><b>✗ The assistant couldn't finish.</b> ${h(r.error || "unknown error")}<br><span class="small">Your project is unchanged. Tap a button below to try again, or use the copy &amp; paste steps.</span></div>`;
@@ -406,6 +410,7 @@ async function pgProject(id, opts = {}) {
   const save = async (msg) => { p.updated_at = Date.now() / 1000; const r = await writeJSON(`projects/${id}.json`, p, msg); pr.sha = r.content.sha; };
   page().innerHTML = `<p><a href="#/">← All projects</a></p><h1>${h(story ? story.title : "New Short")}</h1><p class="small muted">${h(p.trend)}</p>
     ${aiCard(p)}
+    ${story ? scriptCardHTML(p, name) : ""}
     <details class="card"><summary class="small">Copy &amp; paste AI steps (manual fallback)</summary>
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
     <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)}${s.text ? ` <span class="chip">“${h(s.text)}”</span>` : ""} <span class="muted">(${h(s.set)}, ${h((s.camera || {}).size || "")}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
@@ -419,6 +424,7 @@ async function pgProject(id, opts = {}) {
     catch (e) { toast(e.message, "bad"); $("#ai-send").disabled = false; }
   };
   $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
+  if (story) wireScript(p, name, save, send);
   $("#ai-send").onclick = () => {
     const msg = $("#ai-msg").value.trim(), scope = $("#ai-scope") ? $("#ai-scope").value : "";
     if (!p.story) { if (msg) p.trend = msg; return send({ mode: "new", idea: p.trend }); }
@@ -577,6 +583,95 @@ async function playVideo(id, kind, v, btn) {
   }
 }
 
+// ------------------------------------------------------------------ script: read, edit, animate
+const ytText = (s) => `${s.title || ""}\n\n${s.description || ""}\n\n${(s.hashtags || []).join(" ")}`.trim();
+
+function scriptCardHTML(p, name) {
+  const s = p.story, ready = p.shots && p.shots.shots, stale = !ready || p.shots_stale;
+  return `<div class="card" id="c-script"><h2>Script</h2><div id="sc-body">
+    ${s.logline ? `<p><b>${h(s.logline)}</b></p>` : ""}
+    ${(s.lines || []).map((l) => `<div class="line small"><b>${h(name(l.speaker))}</b> <span class="muted">(${h(l.emotion || "neutral")})</span>: ${h(l.text)}</div>`).join("")}
+    <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="sc-edit">✎ Edit script</button>${stale ? `<button class="btn primary" id="sc-animate">▶ Animate this script</button>` : ""}</div>
+    ${p.shots_stale ? `<p class="small muted">You changed the script after the shots were planned: “Animate this script” plans them again.</p>` : ""}
+    <details class="small" style="margin-top:8px"><summary>YouTube title, description &amp; hashtags</summary>
+      <div class="mono small" style="white-space:pre-wrap;margin:8px 0">${h(ytText(s))}</div><button class="btn" id="sc-copy">Copy</button></details>
+  </div></div>`;
+}
+
+function wireScript(p, name, save, send) {
+  const anim = $("#sc-animate");
+  if (anim) anim.onclick = () => send({ mode: "revise", redo: ["shots"], message: "" });
+  $("#sc-copy").onclick = async () => toast((await copyText(ytText(p.story))) ? "Copied" : "Couldn't copy", "ok");
+  $("#sc-edit").onclick = () => editScript(p, name, save);
+}
+
+function editScript(p, name, save) {
+  const s = p.story, schema = (KIT.schemas.story.properties.lines.items.properties.emotion || {});
+  const emotions = schema.enum || ["neutral"], speakers = [...(s.cast || []), KIT.limits.NARRATOR];
+  let lines = (s.lines || []).map((l) => ({ ...l }));
+  const row = (l, i) => `<div class="sline card" data-i="${i}" style="padding:10px;margin:8px 0">
+    <div class="row" style="flex-wrap:nowrap"><select data-f="speaker">${speakers.map((c) => `<option value="${h(c)}" ${c === l.speaker ? "selected" : ""}>${h(name(c))}</option>`).join("")}</select>
+    <select data-f="emotion">${emotions.map((e) => `<option ${e === l.emotion ? "selected" : ""}>${h(e)}</option>`).join("")}</select></div>
+    <textarea data-f="text" rows="2">${h(l.text)}</textarea>
+    <div class="row"><button class="btn" data-mv="-1" aria-label="Move up">↑</button><button class="btn" data-mv="1" aria-label="Move down">↓</button><button class="btn" data-del aria-label="Delete line">✕</button></div></div>`;
+  const read = () => { lines = $$(".sline").map((el) => ({ speaker: $("[data-f=speaker]", el).value, emotion: $("[data-f=emotion]", el).value, text: $("[data-f=text]", el).value.trim() })); };
+  const draw = () => {
+    $("#sc-body").innerHTML = `<label>Title</label><input id="sc-t" value="${h(s.title || "")}" maxlength="100">
+      ${lines.map(row).join("")}<button class="btn" id="sc-add">＋ Add line</button>
+      <label>YouTube description</label><textarea id="sc-d" rows="3">${h(s.description || "")}</textarea>
+      <label>Hashtags</label><input id="sc-h" value="${h((s.hashtags || []).join(" "))}">
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="sc-save">Save script</button><button class="btn" id="sc-cancel">Cancel</button></div>`;
+    $$(".sline").forEach((el) => {
+      const i = +el.dataset.i;
+      $$("[data-mv]", el).forEach((b) => { b.onclick = () => { read(); const j = i + +b.dataset.mv; if (j < 0 || j >= lines.length) return; [lines[i], lines[j]] = [lines[j], lines[i]]; draw(); }; });
+      $("[data-del]", el).onclick = () => { read(); lines.splice(i, 1); draw(); };
+    });
+    $("#sc-add").onclick = () => { read(); lines.push({ speaker: speakers[0], emotion: "neutral", text: "" }); draw(); };
+    $("#sc-cancel").onclick = () => pgProject(p.id);
+    $("#sc-save").onclick = async () => {
+      read();
+      if (!lines.length || lines.some((l) => !l.text)) { toast("Every line needs words (or delete it)", "bad"); return; }
+      s.lines = lines; s.title = $("#sc-t").value.trim() || s.title; s.description = $("#sc-d").value.trim();
+      s.hashtags = $("#sc-h").value.split(/\s+/).filter(Boolean).map((t) => (t.startsWith("#") ? t : `#${t}`));
+      if (p.shots) p.shots_stale = true;
+      $("#sc-save").disabled = true;
+      try { await save("edit script"); toast("Script saved", "ok"); pgProject(p.id); }
+      catch (e) { toast(e.message, "bad"); $("#sc-save").disabled = false; }
+    };
+  };
+  draw();
+}
+
+// ------------------------------------------------------------------ characters & voices
+const VOICE_KIND = { af: "US female", am: "US male", bf: "UK female", bm: "UK male" };
+const voiceLabel = (v) => { const n = String(v || "").replace(/^kokoro:/, ""), [k, nm] = n.split("_");
+  return nm ? `${nm[0].toUpperCase()}${nm.slice(1)} (${VOICE_KIND[k] || k})` : (n || "default"); };
+
+async function pgCharacters() {
+  const lib = await characters();
+  const voices = ((((KIT.schemas.character || {}).properties || {}).voice || {}).properties || {}).base;
+  const list = (voices && voices.enum) || [];
+  page().innerHTML = `<p><a href="#/">← Home</a></p><h1>Characters &amp; voices</h1>
+    <p class="small muted">Tap ▶ to hear a voice. A new voice is used the next time a project with this character is rendered.</p>
+    ${Object.values(lib).map((c) => { const cur = (c.voice || {}).base || "";
+      return `<div class="card"><h2>${h(c.name)} <span class="small muted">${h(c.species)}</span></h2><div class="small muted">${h(c.personality || "")}</div>
+      <label>Voice</label><div class="row" style="flex-wrap:nowrap"><select data-voice="${h(c.id)}">${list.includes(cur) ? "" : `<option value="${h(cur)}" selected>${h(voiceLabel(cur))} (current)</option>`}${list.map((v) => `<option value="${h(v)}" ${v === cur ? "selected" : ""}>${h(voiceLabel(v))}</option>`).join("")}</select>
+      <button class="btn" data-hear="${h(c.id)}" aria-label="Hear this voice">▶</button><button class="btn primary" data-save="${h(c.id)}" disabled>Save</button></div></div>`; }).join("") || `<p class="muted">No characters yet: the AI designs them in your first story.</p>`}
+    <audio id="v-audio" preload="none"></audio>`;
+  const hear = (v) => { const a = $("#v-audio"); a.src = `voices/${String(v).replace(/^kokoro:/, "")}.m4a`; a.play().catch(() => toast("No preview for this voice", "bad")); };
+  for (const sel of $$("[data-voice]")) {
+    const id = sel.dataset.voice, btn = $(`[data-save="${id}"]`);
+    sel.onchange = () => { btn.disabled = sel.value === ((lib[id].voice || {}).base || ""); hear(sel.value); };
+    $(`[data-hear="${id}"]`).onclick = () => hear(sel.value);
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { const c = { ...lib[id], voice: { ...(lib[id].voice || {}), base: sel.value } };
+        await writeJSON(`characters/${id}.json`, c, `voice for ${id}: ${sel.value}`); lib[id] = c; toast(`${c.name} now uses ${voiceLabel(sel.value)}`, "ok"); }
+      catch (e) { toast(e.message, "bad"); btn.disabled = false; }
+    };
+  }
+}
+
 function watch(id) {
   clearInterval(TIMER);
   TIMER = setInterval(async () => {
@@ -589,13 +684,79 @@ function watch(id) {
   }, 15000);
 }
 
-async function pgTrends() {
+// ------------------------------------------------------------------ viral research (real YouTube data)
+const CAT_LABEL = { animation: "Animation", educational: "Educational", comedy: "Comedy", storytelling: "Storytelling",
+  facts: "Interesting facts", mystery: "Mystery" };
+const TONE_FOR = { educational: "educational", facts: "educational", comedy: "silly", animation: "silly", storytelling: "sweet",
+  mystery: "spooky-fun" };
+const fmtN = (n) => (n == null ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(Math.round(n)));
+const fmtAge = (hrs) => (hrs < 48 ? `${Math.round(hrs)} h old` : `${Math.round(hrs / 24)} days old`);
+
+function exampleHTML(v) {
+  return `<a class="li ex" href="${h(v.url)}" target="_blank" rel="noopener" style="display:flex;gap:10px;align-items:center">
+    ${v.thumbnail ? `<img src="${h(v.thumbnail)}" alt="" loading="lazy" width="96" height="54" style="border-radius:8px;object-fit:cover;flex:none">` : ""}
+    <div><div class="small"><b>${h(v.title)}</b></div><div class="small muted">${fmtN(v.views)} views · ${fmtAge(v.age_hours)} · ${fmtN(v.views_per_hour)}/hour${v.outlier ? ` · ${v.outlier}× its channel's usual` : ""}${v.seconds ? ` · ${v.seconds} s` : ""}</div></div></a>`;
+}
+
+function researchHead(r, pending) {
+  if (pending) return `<p><span class="chip run">researching</span> Requested ${ago(pending)}. Fresh results appear here in a few minutes; you can leave this page.</p>`;
+  if (!r) return `<p class="muted">No research yet. Tap “Research now”.</p>`;
+  if (r.state === "needs_key") return `<div class="notice warn"><b>One-time setup: a free YouTube Data API key</b>
+    <ol class="steps small"><li>On console.cloud.google.com: create a project → <b>APIs &amp; Services</b> → <b>Library</b> → <b>YouTube Data API v3</b> → <b>Enable</b>.</li>
+    <li><b>Credentials</b> → <b>Create credentials</b> → <b>API key</b>. Restrict it: API restrictions → YouTube Data API v3.</li>
+    <li>On github.com: <b>shorts-studio-cloud</b> → <b>Settings</b> → <b>Secrets and variables</b> → <b>Actions</b> → <b>New repository secret</b>. Name: <code>YOUTUBE_API_KEY</code>, paste the key, <b>Add secret</b>.</li>
+    <li>Come back and tap <b>Research now</b>.</li></ol>
+    <p class="small">Free: 10,000 quota units a day; one research run uses about 2,000. No billing account needed. The key stays a GitHub secret and never reaches this phone.</p></div>`;
+  if (r.state === "failed") return `<div class="notice bad small"><b>The last research failed.</b> ${h(r.error || "")}</div>`;
+  return `<p class="small muted">Updated ${ago(r.updated_at)} · ${r.videos_measured} Shorts measured from ${h(r.source || "YouTube")} (last 7 days)${(r.ideas_by || []).length ? ` · ideas by ${h(r.ideas_by.join(", "))}` : ""}</p>
+    ${r.note ? `<div class="notice warn small">${h(r.note)}</div>` : ""}
+    <p class="small muted">Potential ranks the ideas against each other from this week's numbers; it isn't a prediction of views.</p>`;
+}
+
+async function pgTrends(params) {
   await kit();
-  const cur = await readJSON("trends.json");
-  const t = cur ? cur.data : { trends: [] };
+  const [res, req, cur] = await Promise.all([readJSON("research/latest.json").catch(() => null), readJSON("research/request.json").catch(() => null),
+    readJSON("trends.json").catch(() => null)]);
+  const r = res ? res.data : null, t = cur ? cur.data : { trends: [] };
+  const pending = req && req.data.requested_at > ((r && r.updated_at) || 0) ? req.data.requested_at : 0;
+  const cats = r && r.categories ? Object.keys(r.categories) : [];
+  let cat = (params && params.get("cat")) || "";
   page().innerHTML = `<p><a href="#/">← Home</a></p><h1>Viral trends</h1>
-    <div class="card"><h2>Research with AI</h2><label>Focus (optional)</label><input id="t-focus" placeholder="e.g. pets, school, gaming"><div id="t-ai" style="margin-top:8px"></div></div>
-    <div class="card"><h2>Latest research</h2>${t.trends.length ? `<p class="small muted">${t.searched_the_web ? "web-searched" : "from AI knowledge"} · ${ago(t.updated_at)}</p>${t.trends.map((x, i) => `<div class="li" style="margin-bottom:8px"><b>${h(x.name)}</b> <span class="chip">${h(x.freshness)}</span> <span class="chip">fit ${Math.round(x.animation_fit)}/10</span><div class="small muted">${h(x.format)}</div><div class="small"><b>Idea:</b> ${h(x.story_idea)}</div><div class="row" style="margin-top:8px"><button class="btn" data-use="${i}">Use this</button></div></div>`).join("")}` : `<p class="muted">No research yet.</p>`}</div>`;
+    <div class="card"><div id="vr-head">${researchHead(r, pending)}</div><div class="row" style="margin-top:8px"><button class="btn primary" id="vr-refresh" ${pending ? "disabled" : ""}>↻ Research now</button></div></div>
+    <div id="vr-filter" class="row" style="flex-wrap:wrap;margin:6px 0"></div><div id="vr-ideas"></div><div id="vr-data"></div>
+    <details class="card"><summary class="small">Manual research with any chatbot (Claude, ChatGPT…)</summary>
+      <label>Focus (optional)</label><input id="t-focus" placeholder="e.g. pets, school, gaming"><div id="t-ai" style="margin-top:8px"></div>
+      ${t.trends.length ? `<p class="small muted">${t.searched_the_web ? "web-searched" : "from AI knowledge"} · ${ago(t.updated_at)}</p>${t.trends.map((x, i) => `<div class="li" style="margin-bottom:8px"><b>${h(x.name)}</b> <span class="chip">${h(x.freshness)}</span><div class="small muted">${h(x.format)}</div><div class="small"><b>Idea:</b> ${h(x.story_idea)}</div><div class="row" style="margin-top:8px"><button class="btn" data-use="${i}">Use this</button></div></div>`).join("")}` : ""}
+    </details>`;
+  const draw = () => {
+    $("#vr-filter").innerHTML = cats.length ? ["", ...cats].map((c) => `<button class="btn ${c === cat ? "primary" : ""}" data-cat="${h(c)}">${h(c ? CAT_LABEL[c] || c : "All")}</button>`).join("") : "";
+    $$("[data-cat]").forEach((b) => { b.onclick = () => { cat = b.dataset.cat; draw(); }; });
+    const ideas = ((r && r.ideas) || []).map((x, i) => ({ ...x, i })).filter((x) => !cat || x.category === cat);
+    $("#vr-ideas").innerHTML = ideas.length ? ideas.map((x) => `<div class="card"><div class="row" style="justify-content:space-between"><span class="chip">${h(CAT_LABEL[x.category] || x.category)}</span><span class="chip ok">potential ${x.potential}/10</span></div>
+      <h2 style="margin-top:8px">${h(x.title)}</h2><p><b>Hook:</b> “${h(x.hook)}”</p><p class="small">${h(x.premise)}</p>
+      <p class="small"><b>Why it could work:</b> ${h(x.why)}</p>
+      ${(x.unverified_numbers || []).length ? `<div class="notice warn small">The AI quoted numbers that aren't in the data (${h(x.unverified_numbers.join(", "))}); rely on the real numbers below.</div>` : ""}
+      <details class="small"><summary>Script outline · ${h(x.style)} · ${x.target_seconds} s</summary><ol class="steps">${(x.outline || []).map((o) => `<li>${h(o)}</li>`).join("")}</ol></details>
+      ${(x.examples || []).length ? `<div class="small muted" style="margin-top:6px">Format inspired by (real numbers):</div>${x.examples.map(exampleHTML).join("")}` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn primary" data-gen="${x.i}">✨ Generate animation</button></div></div>`).join("")
+      : (r && r.state === "done" ? `<p class="muted">No ideas in this category.</p>` : "");
+    $$("[data-gen]").forEach((b) => { b.onclick = () => { const x = r.ideas[+b.dataset.gen];
+      const idea = `${x.title}\nHook: ${x.hook}\n${x.premise}\nOutline: ${(x.outline || []).join(" / ")}\nStyle: ${x.style}`;
+      location.hash = `#/new?trend=${encodeURIComponent(idea)}&len=${x.target_seconds}&tone=${encodeURIComponent(TONE_FOR[x.category] || "silly")}`; }; });
+    $("#vr-data").innerHTML = r && r.categories ? Object.entries(r.categories).filter(([c]) => !cat || c === cat).map(([c, d]) => `<details class="card"><summary><b>${h(CAT_LABEL[c] || c)}</b> <span class="small muted">· median ${fmtN(d.median_views_per_hour)} views/hour · ${d.patterns.videos} Shorts</span></summary>
+      <p class="small">${d.patterns.question_titles_pct}% of titles ask a question · ${d.patterns.number_titles_pct}% use a number · ${d.patterns.emoji_titles_pct}% an emoji · median ${d.patterns.median_title_words} words · median ${d.patterns.median_seconds} s long</p>
+      ${(d.rising_words || []).length ? `<p class="small"><b>Rising in the last 48 h:</b> ${d.rising_words.map((w) => `<span class="chip">${h(w.word)} ×${w.lift}</span>`).join(" ")}</p>` : ""}
+      ${(d.emerging || []).length ? `<div class="small muted">Taking off now (last 48 h):</div>${d.emerging.map(exampleHTML).join("")}` : ""}
+      <div class="small muted" style="margin-top:6px">Top this week:</div>${(d.top || []).map(exampleHTML).join("")}</details>`).join("") : "";
+  };
+  draw();
+  $("#vr-refresh").onclick = async () => {
+    $("#vr-refresh").disabled = true;
+    try { const now = Date.now() / 1000; await writeJSON("research/request.json", { requested_at: now }, "research request");
+      $("#vr-head").innerHTML = researchHead(r, now); toast("Research started: a few minutes", "ok"); watchResearch(now); }
+    catch (e) { toast(e.message, "bad"); $("#vr-refresh").disabled = false; }
+  };
+  if (pending) watchResearch(pending);
   aiStep($("#t-ai"), { id: "tr", label: "Check & save trends", prompt: async () => buildPrompt(KIT.system, fill(KIT.tasks.trends, { FOCUS: $("#t-focus").value.trim() || "anything that fits short, funny, relatable cartoons for a broad audience" }), KIT.schemas.trends),
     onImport: async (text) => {
       const d = checkReply(text, KIT.schemas.trends);
@@ -605,6 +766,16 @@ async function pgTrends() {
       toast(`${items.length} trends saved${d.searched_the_web ? "" : " (the AI couldn't search the web)"}`, "ok"); pgTrends();
     } });
   $$("[data-use]").forEach((b) => b.onclick = () => { const x = t.trends[+b.dataset.use]; location.hash = `#/new?trend=${encodeURIComponent(`${x.name}: ${x.format}\nIdea: ${x.story_idea}\nHook: ${x.example_hook}`)}`; });
+}
+
+function watchResearch(since) {
+  clearInterval(TIMER);
+  TIMER = setInterval(async () => {
+    if (!location.hash.startsWith("#/trends")) { clearInterval(TIMER); return; }
+    try { const r = await readJSON("research/latest.json");
+      if (r && r.data.updated_at > since) { clearInterval(TIMER); toast(r.data.state === "done" ? "Fresh research is ready" : "Research finished", r.data.state === "done" ? "ok" : "bad"); pgTrends(); } }
+    catch { /* keep waiting */ }
+  }, 20000);
 }
 
 // ------------------------------------------------------------------ router
@@ -647,7 +818,8 @@ async function route() {
     await kit();
     if (name === "new") return await pgNew(params);
     if (name === "p" && id) return await pgProject(id);
-    if (name === "trends") return await pgTrends();
+    if (name === "trends") return await pgTrends(params);
+    if (name === "characters") return await pgCharacters();
     return await pgHome();
   } catch (e) {
     if (gen !== ROUTE_GEN) return;   // the person already moved on to another page

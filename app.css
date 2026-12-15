@@ -60,3 +60,5 @@ details summary { cursor: pointer; color: var(--muted); }
 .notice.warn { background: rgba(255, 196, 0, .12); border: 1px solid rgba(255, 196, 0, .35); }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pstep.active .pmark { animation: none; } .pbar > div { transition: none; } }
+
+#vr-filter .btn { padding: 6px 12px; font-size: 14px; flex: none; min-height: 0; }
