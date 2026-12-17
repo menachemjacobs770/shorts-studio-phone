@@ -81,3 +81,13 @@ needs an Oracle Free Tier sign-up, so it waits for your approval.
 - **"The assistant couldn't finish":** tap the button again, or use the copy & paste fallback.
   The cloud records the reason in the project.
 - **Stuck for over 100 minutes:** the app marks it failed by itself; just retry.
+
+
+## New in December 2026
+
+- **Lip sync:** mouths now follow each sound the voice makes (closed lips on m, b, p; teeth on the lip for f, v).
+- **Quality check:** the Script card shows a director's read-through before rendering (story logic, facts,
+  objects, actions, pacing). Nothing blocks a render. "Copy fact-check prompt" lets ChatGPT or Claude check the
+  facts when no AI key is set up.
+- **Shots:** change one shot (lines, timing, actions, faces, camera, on-screen text) or tap "Redo with AI". The
+  next render redraws only the shots you changed, so it's much quicker.

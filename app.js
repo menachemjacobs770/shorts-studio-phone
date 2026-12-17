@@ -482,6 +482,7 @@ async function pgProject(id, opts = {}) {
     ${aiCard(p)}
     ${chatbotCardHTML(p)}
     ${story ? scriptCardHTML(p, name) : ""}
+    ${shots ? storyboardHTML(p, name) : ""}
     <details class="card"><summary class="small">Copy &amp; paste AI steps (manual fallback)</summary>
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
     <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)}${s.text ? ` <span class="chip">“${h(s.text)}”</span>` : ""} <span class="muted">(${h(s.set)}, ${h((s.camera || {}).size || "")}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
@@ -502,6 +503,7 @@ async function pgProject(id, opts = {}) {
   };
   $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
   if (story) wireScript(p, name, save, send);
+  if (shots) wireStoryboard(p, name, save, send);
   wireChatbot(p, lib, send);
   $("#ai-send").onclick = () => {
     const msg = $("#ai-msg").value.trim(), scope = $("#ai-scope") ? $("#ai-scope").value : "";
@@ -707,11 +709,101 @@ function wireChatbot(p, lib, send) {
   };
 }
 
+// ------------------------------------------------------------------ shots: edit or redo one, re-render only that one
+// The cloud keeps every shot's video from the last render; a render redraws only the shots that changed.
+const SIZE_NAMES = { wide: "wide", medium: "medium", close_up: "close-up", extreme_close_up: "extreme close-up", two_shot: "two-shot", over_shoulder: "over the shoulder" };
+function shotEnums() {
+  const it = KIT.schemas.full.properties.shots.properties.shots.items.properties;
+  return { size: it.camera.properties.size.enum, action: it.characters.items.properties.action.enum,
+    expression: it.characters.items.properties.expression.enum, emotion: KIT.schemas.story.properties.lines.items.properties.emotion.enum || ["neutral"] };
+}
+function storyboardHTML(p, name) {
+  const shots = p.shots.shots || [];
+  return `<div class="card" id="c-board"><h2>🎬 Shots</h2>
+    <p class="small muted">Change one shot (its lines, timing, actions, faces, camera) or let the AI redo it. The next render redraws only the shots you changed.</p>
+    ${shots.map((sh, i) => `<div class="shot-row" id="shot-${i}">${shotRowHTML(sh, i, name)}</div>`).join("")}</div>`;
+}
+function shotRowHTML(sh, i, name) {
+  const who = (sh.characters || []).map((c) => `${h(name(c.id))}: ${h(c.action || "idle")}, ${h(c.expression || "neutral")}`).join(" · ");
+  return `<div class="row" style="justify-content:space-between;align-items:baseline"><b>Shot ${i + 1}</b><span class="small muted">${(+sh.duration || 0).toFixed(1)} s · ${h((sh.set || "").replace(/_/g, " "))} · ${h(SIZE_NAMES[(sh.camera || {}).size] || "")}</span></div>
+    <div class="small">${h(sh.description || "")}</div>
+    ${who ? `<div class="small muted">${who}</div>` : ""}
+    ${(sh.dialogue || []).map((l) => `<div class="small line"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}
+    ${sh.text ? `<div><span class="chip">${h(sh.text)}</span></div>` : ""}
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn" data-edit-shot="${i}">✎ Edit</button><button class="btn" data-ai-shot="${i}">✨ Redo with AI</button></div>`;
+}
+function shotEditorHTML(sh, i, name) {
+  const E = shotEnums(), opt = (list, v) => list.map((x) => `<option ${x === v ? "selected" : ""}>${h(x)}</option>`).join("");
+  return `<b>Shot ${i + 1}</b>
+    <label>What we see</label><input id="se-desc" value="${h(sh.description || "")}">
+    <div class="row"><div style="flex:1"><label>Seconds</label><input id="se-dur" type="number" step="0.1" min="${KIT.limits.MIN_SHOT}" max="${KIT.limits.MAX_SHOT}" value="${+sh.duration || 2}"></div>
+      <div style="flex:1"><label>Camera</label><select id="se-size">${opt(E.size, (sh.camera || {}).size)}</select></div></div>
+    ${(sh.characters || []).map((c, j) => `<label>${h(name(c.id))}</label><div class="row"><select data-se-act="${j}">${opt(E.action, c.action || "idle")}</select><select data-se-expr="${j}">${opt(E.expression, c.expression || "neutral")}</select></div>`).join("")}
+    ${(sh.dialogue || []).map((l, j) => `<label>${h(name(l.speaker))} says</label><textarea rows="2" data-se-line="${j}">${h(l.text)}</textarea><select data-se-emo="${j}">${opt(E.emotion, l.emotion || "neutral")}</select>`).join("")}
+    <label>On-screen text (optional)</label><input id="se-text" maxlength="40" value="${h(sh.text || "")}">
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="se-save">Save shot</button><button class="btn" id="se-cancel">Cancel</button></div>`;
+}
+function wireStoryboard(p, name, save, send) {
+  const shots = p.shots.shots;
+  const rewire = () => {
+    $$("[data-edit-shot]").forEach((b) => { b.onclick = () => edit(+b.dataset.editShot); });
+    $$("[data-ai-shot]").forEach((b) => { b.onclick = () => {
+      const i = +b.dataset.aiShot, msg = (window.prompt(`What should change in shot ${i + 1}?`, "") || "").trim();
+      if (msg) send({ mode: "shot", shot: i, message: msg });
+    }; });
+  };
+  const edit = (i) => {
+    const box = $(`#shot-${i}`), sh = shots[i];
+    box.innerHTML = shotEditorHTML(sh, i, name);
+    $("#se-cancel").onclick = () => { box.innerHTML = shotRowHTML(sh, i, name); rewire(); };
+    $("#se-save").onclick = async () => {
+      const before = JSON.stringify(sh);
+      const dur = Math.min(KIT.limits.MAX_SHOT, Math.max(KIT.limits.MIN_SHOT, +$("#se-dur").value || sh.duration));
+      sh.description = $("#se-desc").value.trim() || sh.description; sh.duration = Math.round(dur * 10) / 10;
+      sh.camera = { ...(sh.camera || {}), size: $("#se-size").value };
+      $$("[data-se-act]").forEach((el) => { sh.characters[+el.dataset.seAct].action = el.value; });
+      $$("[data-se-expr]").forEach((el) => { sh.characters[+el.dataset.seExpr].expression = el.value; });
+      $$("[data-se-line]").forEach((el) => {          // the script keeps the same words as the shot
+        const l = sh.dialogue[+el.dataset.seLine], text = el.value.trim(), emo = $(`[data-se-emo="${el.dataset.seLine}"]`).value;
+        if (!text) return;
+        const st = (p.story.lines || []).find((x) => x.speaker === l.speaker && x.text === l.text);
+        if (st) { st.text = text; st.emotion = emo; }
+        l.text = text; l.emotion = emo;
+      });
+      const t = $("#se-text").value.trim();
+      sh.text = t;
+      if (JSON.stringify(sh) === before) { box.innerHTML = shotRowHTML(sh, i, name); rewire(); return; }
+      $("#se-save").disabled = true;
+      try { await save(`edit shot ${i + 1}`); toast(`Shot ${i + 1} saved: tap Quick preview, only changed shots are redrawn`, "ok"); pgProject(p.id); }
+      catch (e) { toast(e.message, "bad"); $("#se-save").disabled = false; }
+    };
+  };
+  rewire();
+}
+
+// ------------------------------------------------------------------ quality check (animator/qc.py in the cloud)
+const QC_AREAS = { logic: "🔗 Story logic", facts: "🔬 Facts", objects: "📦 Objects", actions: "🎭 Actions", pacing: "⏱ Pacing" };
+function qcHTML(p) {
+  const q = p.qc; if (!q || !q.summary) return "";
+  const items = q.findings || [], todo = items.filter((f) => f.level === "fix" && !f.fixed);
+  const stale = (p.updated_at || 0) - (q.checked_at || 0) > 180;
+  const groups = Object.entries(QC_AREAS).map(([a, label]) => {
+    const fs = items.filter((f) => f.area === a); if (!fs.length) return "";
+    return `<div class="qc-area"><b>${label}</b>${fs.map((f) => `<div class="qc-item ${f.fixed ? "fixed" : f.level}">${f.fixed ? "✓" : f.level === "fix" ? "⚠️" : "•"} ${f.shot ? `<span class="muted">Shot ${f.shot}:</span> ` : ""}${h(f.message)}${f.fixed ? ` <span class="muted">(fixed: ${h(f.fixed)})</span>` : ""}</div>`).join("")}</div>`;
+  }).join("");
+  const facts = q.claims && q.claims.length ? (q.facts_checked_by ? `<p class="small muted">Facts checked by ${h(q.facts_checked_by)}.</p>`
+    : `<div class="row" style="flex-wrap:wrap;align-items:center"><button class="btn" id="qc-facts">📋 Copy fact-check prompt</button><span class="small muted">paste it into ChatGPT or Claude${q.facts_note ? ` · ${h(q.facts_note)}` : ""}</span></div>`) : "";
+  return `<details class="qc ${todo.length ? "bad" : "ok"}" id="sc-qc" ${todo.length ? "open" : ""}><summary><b>${todo.length ? "⚠️" : "✓"} Quality check:</b> ${h(q.summary)}${stale ? ` <span class="muted">(from before your last edit)</span>` : ""}</summary>
+    <p class="small muted">A director's read-through before rendering: story logic, facts, objects on screen, actions that match the words, pacing. Nothing here stops a render; you decide.</p>
+    ${groups || `<p class="small">Nothing to report.</p>`}${facts}</details>`;
+}
+
 function scriptCardHTML(p, name) {
   const s = p.story, ready = p.shots && p.shots.shots, stale = !ready || p.shots_stale;
   return `<div class="card" id="c-script"><h2>Script</h2><div id="sc-body">
     ${s.logline ? `<p><b>${h(s.logline)}</b></p>` : ""}
     ${(s.lines || []).map((l) => `<div class="line small"><b>${h(name(l.speaker))}</b> <span class="muted">(${h(l.emotion || "neutral")})</span>: ${h(l.text)}</div>`).join("")}
+    ${qcHTML(p)}
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn" id="sc-edit">✎ Edit script</button>${stale ? `<button class="btn primary" id="sc-animate">▶ Animate this script</button>` : ""}</div>
     ${p.shots_stale ? `<p class="small muted">You changed the script after the shots were planned: “Animate this script” plans them again.</p>` : ""}
     <details class="small" style="margin-top:8px"><summary>YouTube title, description &amp; hashtags</summary>
@@ -724,6 +816,8 @@ function wireScript(p, name, save, send) {
   if (anim) anim.onclick = () => send({ mode: "revise", redo: ["shots"], message: "" });
   $("#sc-copy").onclick = async () => toast((await copyText(ytText(p.story))) ? "Copied" : "Couldn't copy", "ok");
   $("#sc-edit").onclick = () => editScript(p, name, save);
+  if ($("#qc-facts")) $("#qc-facts").onclick = async () =>
+    toast((await copyText(p.qc.fact_prompt || "")) ? "Fact-check prompt copied: paste it into ChatGPT or Claude" : "Couldn't copy", "ok");
 }
 
 function editScript(p, name, save) {
