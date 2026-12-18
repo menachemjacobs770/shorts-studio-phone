@@ -16,7 +16,8 @@ The app signs in with a fine-grained GitHub access key. The key can only reach y
    **Fine-grained tokens** → **Generate new token**.
 2. Name: `Animation Studio phone`. Expiration: 90 days.
 3. Repository access: **Only select repositories** → `shorts-studio-cloud`.
-4. Repository permissions: **Contents: Read and write**, **Actions: Read-only**. Everything else: No access.
+4. Repository permissions: **Contents: Read and write**, **Actions: Read-only**. Optional, only for the
+   **Connections** page (saving free keys from the phone): **Secrets: Read and write**. Everything else: No access.
 5. Generate it, copy it, and paste it in the app's **Settings** (⚙︎) together with
    Owner `menachemjacobs770` and Repository `shorts-studio-cloud`. Tap **Save & test**.
 
@@ -91,3 +92,49 @@ needs an Oracle Free Tier sign-up, so it waits for your approval.
   facts when no AI key is set up.
 - **Shots:** change one shot (lines, timing, actions, faces, camera, on-screen text) or tap "Redo with AI". The
   next render redraws only the shots you changed, so it's much quicker.
+- **Facts without an AI key:** after pasting the fact-check prompt into ChatGPT or Claude, paste its answer into
+  the Quality check and tap **Use the answer**. Wrong or misleading lines get a suggested correction.
+
+## New: the home screen tiles (December 18, 2026)
+
+- **＋ New Short**: one idea, as before.
+- **Several at once**: up to 5 Shorts in one go.
+  - **A (free, best):** type your ideas, copy the prompt into ChatGPT or Claude, paste the whole answer back.
+  - **B:** let the cloud write each idea.
+  - With **Autopilot** on, the cloud also renders each final video, unless the Quality check still lists a
+    problem to fix or facts nobody has checked. Those Shorts wait for you, with the reason on the project page.
+- **Calendar**: choose Shorts a week, a time and how far ahead; **Plan it** fills the days.
+  - Finished Shorts go first, then ideas from Viral research.
+  - With your channel connected, the days are your viewers' best weekdays.
+  - **Add to iPhone Calendar** gives you reminders one hour before each slot.
+- **Viral trends**: real numbers from YouTube about what's working now. These are formats to learn from,
+  never videos to copy; nothing guarantees views.
+- **Your channel**: views, watch time, subscribers, the best weekdays, and how long people keep watching each Short.
+- **Dashboard**: typical generation times, which AI writer did the work, YouTube quota, and GitHub minutes used
+  this month (of the free 2,000).
+- **Connections**: free keys and your YouTube connection. Keys are encrypted on the phone and saved as
+  secrets of your private repository; nobody can read them back.
+
+## Posting a Short (the Publish card)
+
+- **Every upload needs your tap on Approve & upload**, and each approval uploads once. Choose private,
+  unlisted, public or a scheduled time (by default, this Short's calendar slot), and answer
+  **Made for kids?** (YouTube requires it).
+- Until YouTube's API audit has passed for your Google project, uploads stay off. Videos uploaded by an
+  unaudited app are locked private for good. Until then the card gives you the manual way:
+  **▶ Play → Save to Photos**, **Copy title & description**, **Open YouTube**, then **Mark as posted**.
+
+## Free keys and accounts (simple steps are on the Connections page)
+
+| What | Where | Who can get it | What it costs |
+|---|---|---|---|
+| Fast AI writer | console.groq.com → API Keys | anyone who accepts Groq's terms | free plan, no card |
+| Backup writer (optional) | aistudio.google.com/apikey | 18+, in a country where the Gemini API is offered | free tier, no billing |
+| Viral research | Google Cloud → enable YouTube Data API v3 → API key | any Google account | free (10,000 units a day) |
+| Your channel | Google Cloud → OAuth client (Web application) | the Google account that owns the channel | free |
+| Uploads | YouTube API audit form | your use must follow YouTube's API policies | free, takes weeks |
+
+- **YouTube connection:** do it once in **Safari**, not the Home Screen app, because Google can't send you back
+  to a Home Screen app. In test mode the connection ends after 7 days; **Publish app** on Google's Audience page
+  avoids that. The "unverified app" warning is expected for your own personal app.
+- Your GitHub key needs **Secrets: Read and write** for the Connections page (see Sign in).

@@ -42,7 +42,9 @@ async function gh(path, { method = "GET", body, accept } = {}) {
     if (r.status === 403) msg += " (check the key's permissions: Contents read & write, Actions read)";
     throw new GHError(msg, r.status);
   }
-  return r.status === 204 ? {} : (accept && accept !== "application/vnd.github+json" ? r : r.json());
+  if (accept && accept !== "application/vnd.github+json") return r;
+  const text = r.status === 204 ? "" : await r.text();          // some answers (e.g. saving a secret) have no body
+  return text ? JSON.parse(text) : {};
 }
 const repoPath = () => { const c = cfg(); return `/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`; };
 
@@ -258,7 +260,11 @@ async function pgSettings() {
 async function pgHome() {
   if (!cfg().token) { location.hash = "#/settings"; return; }
   page().innerHTML = `<h1>Your animated Shorts</h1>
-    <div class="row" style="margin-bottom:14px"><a class="btn primary" href="#/new">＋ New Short</a><a class="btn" href="#/trends">Viral trends</a><a class="btn" href="#/characters">Characters &amp; voices</a></div>
+    <div class="tiles">
+      <a class="tile primary" href="#/new"><span>＋</span>New Short</a><a class="tile" href="#/batch"><span>📦</span>Several at once</a>
+      <a class="tile" href="#/calendar"><span>🗓</span>Calendar</a><a class="tile" href="#/trends"><span>📈</span>Viral trends</a>
+      <a class="tile" href="#/channel"><span>📺</span>Your channel</a><a class="tile" href="#/dash"><span>📊</span>Dashboard</a>
+      <a class="tile" href="#/connect"><span>🔌</span>Connections</a><a class="tile" href="#/characters"><span>👥</span>Characters</a></div>
     <div class="card"><h2>Projects</h2><div id="h-list" class="list"><p class="muted">Loading…</p></div></div>
     <div class="card"><h2>Characters</h2><div id="h-chars" class="muted small">Loading…</div></div>`;
   const [files, lib] = await Promise.all([listDir("projects"), characters()]);
@@ -487,7 +493,8 @@ async function pgProject(id, opts = {}) {
     <div class="card" id="c-story"><h2>1 · Story &amp; characters</h2>${story ? `<p><b>${h(story.logline)}</b></p>${story.lines.map((l) => `<div class="line small"><b>${h(name(l.speaker))}:</b> ${h(l.text)}</div>`).join("")}<details style="margin-top:10px"><summary>Rewrite with AI</summary><div id="s-ai"></div></details>` : `<div id="s-ai"></div>`}</div>
     <div class="card" id="c-shots"><h2>2 · Shot list</h2>${!story ? `<p class="muted">After step 1.</p>` : shots ? `${shots.map((s, i) => `<div class="line small"><b>${i + 1}.</b> ${h(s.description)}${s.text ? ` <span class="chip">“${h(s.text)}”</span>` : ""} <span class="muted">(${h(s.set)}, ${h((s.camera || {}).size || "")}, ${s.duration}s)</span></div>`).join("")}<details style="margin-top:10px"><summary>Redo with AI</summary><div id="sh-ai"></div></details>` : `<div id="sh-ai"></div>`}</div>
     </details>
-    <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>`;
+    <div class="card" id="c-render"><h2>3 · Render in the cloud</h2>${shots ? `<div class="row"><button class="btn" id="r-prev">Quick preview</button><button class="btn primary" id="r-final">Final video</button></div><div id="r-status"></div>` : `<p class="muted">After step 2.</p>`}</div>
+    ${shots ? publishCardHTML(p, st && st.data) : ""}`;
 
   // one request at a time: every AI button is off while it's being sent, and askAI() won't send the same twice
   const aiButtons = (off) => $$("#ai-send, #cb-import, #sc-animate, [data-preset]").forEach((b) => { b.disabled = off; });
@@ -504,6 +511,7 @@ async function pgProject(id, opts = {}) {
   $$("[data-preset]").forEach((b) => { b.onclick = () => send({ mode: "revise", message: b.dataset.preset }); });
   if (story) wireScript(p, name, save, send);
   if (shots) wireStoryboard(p, name, save, send);
+  if (shots) wirePublish(p, st && st.data).catch((e) => { if ($("#pub-body")) $("#pub-body").textContent = e.message; });
   wireChatbot(p, lib, send);
   $("#ai-send").onclick = () => {
     const msg = $("#ai-msg").value.trim(), scope = $("#ai-scope") ? $("#ai-scope").value : "";
@@ -783,6 +791,23 @@ function wireStoryboard(p, name, save, send) {
 
 // ------------------------------------------------------------------ quality check (animator/qc.py in the cloud)
 const QC_AREAS = { logic: "🔗 Story logic", facts: "🔬 Facts", objects: "📦 Objects", actions: "🎭 Actions", pacing: "⏱ Pacing" };
+// A chatbot's fact-check answer, the same way the cloud uses an AI service's (animator/qc.py add_fact_verdicts)
+function factVerdicts(q, ans, by) {
+  const claims = q.claims || [], list = (ans && ans.claims) || [];
+  if (!list.length) throw new Error("No verdicts in that answer: paste the chatbot's whole JSON reply.");
+  const keep = (q.findings || []).filter((f) => !(f.area === "facts" && /^Fact to verify/.test(f.message)));
+  for (const c of list) {
+    const claim = claims[(+c.n || 0) - 1]; if (!claim) continue;
+    const v = String(c.verdict || "").toLowerCase(), fix = String(c.correction || "").trim();
+    if (v === "false") keep.push({ area: "facts", level: "fix", message: `Not true: “${claim}”${fix ? ` Suggested: “${fix}”` : ""}`, shot: null, fixed: "" });
+    else if (v === "misleading") keep.push({ area: "facts", level: "check", message: `Misleading: “${claim}”${fix ? ` Suggested: “${fix}”` : ""}`, shot: null, fixed: "" });
+  }
+  const fixes = keep.filter((f) => f.level === "fix" && !f.fixed).length, checks = keep.filter((f) => f.level === "check").length;
+  const fixed = keep.filter((f) => f.fixed).length;
+  const summary = [fixes && `${fixes} to fix`, checks && `${checks} to check`, fixed && `${fixed} fixed automatically`].filter(Boolean).join(", ") || "No problems found";
+  return { ...q, findings: keep, summary, facts_checked_by: by, checked_at: Date.now() / 1000 };
+}
+
 function qcHTML(p) {
   const q = p.qc; if (!q || !q.summary) return "";
   const items = q.findings || [], todo = items.filter((f) => f.level === "fix" && !f.fixed);
@@ -792,7 +817,9 @@ function qcHTML(p) {
     return `<div class="qc-area"><b>${label}</b>${fs.map((f) => `<div class="qc-item ${f.fixed ? "fixed" : f.level}">${f.fixed ? "✓" : f.level === "fix" ? "⚠️" : "•"} ${f.shot ? `<span class="muted">Shot ${f.shot}:</span> ` : ""}${h(f.message)}${f.fixed ? ` <span class="muted">(fixed: ${h(f.fixed)})</span>` : ""}</div>`).join("")}</div>`;
   }).join("");
   const facts = q.claims && q.claims.length ? (q.facts_checked_by ? `<p class="small muted">Facts checked by ${h(q.facts_checked_by)}.</p>`
-    : `<div class="row" style="flex-wrap:wrap;align-items:center"><button class="btn" id="qc-facts">📋 Copy fact-check prompt</button><span class="small muted">paste it into ChatGPT or Claude${q.facts_note ? ` · ${h(q.facts_note)}` : ""}</span></div>`) : "";
+    : `<div class="row" style="flex-wrap:wrap;align-items:center"><button class="btn" id="qc-facts">📋 Copy fact-check prompt</button><span class="small muted">paste it into ChatGPT or Claude${q.facts_note ? ` · ${h(q.facts_note)}` : ""}</span></div>
+      <label class="small">Then paste the chatbot's answer here</label><textarea id="qc-answer" class="mono" rows="2" placeholder='{"claims": [ … ]}'></textarea>
+      <div class="row"><button class="btn" id="qc-use">Use the answer</button></div>`) : "";
   return `<details class="qc ${todo.length ? "bad" : "ok"}" id="sc-qc" ${todo.length ? "open" : ""}><summary><b>${todo.length ? "⚠️" : "✓"} Quality check:</b> ${h(q.summary)}${stale ? ` <span class="muted">(from before your last edit)</span>` : ""}</summary>
     <p class="small muted">A director's read-through before rendering: story logic, facts, objects on screen, actions that match the words, pacing. Nothing here stops a render; you decide.</p>
     ${groups || `<p class="small">Nothing to report.</p>`}${facts}</details>`;
@@ -816,6 +843,11 @@ function wireScript(p, name, save, send) {
   if (anim) anim.onclick = () => send({ mode: "revise", redo: ["shots"], message: "" });
   $("#sc-copy").onclick = async () => toast((await copyText(ytText(p.story))) ? "Copied" : "Couldn't copy", "ok");
   $("#sc-edit").onclick = () => editScript(p, name, save);
+  if ($("#qc-use")) $("#qc-use").onclick = async () => {
+    let ans; try { ans = looseJSON($("#qc-answer").value); } catch (e) { toast(e.message, "bad"); return; }
+    try { p.qc = factVerdicts(p.qc, ans, "ChatGPT/Claude (pasted)"); } catch (e) { toast(e.message, "bad"); return; }
+    await save("fact check"); toast("Facts checked: see the Quality check", "ok"); pgProject(p.id);
+  };
   if ($("#qc-facts")) $("#qc-facts").onclick = async () =>
     toast((await copyText(p.qc.fact_prompt || "")) ? "Fact-check prompt copied: paste it into ChatGPT or Claude" : "Couldn't copy", "ok");
 }
@@ -1017,10 +1049,17 @@ function watchResearch(since) {
 function md(text) {
   const inline = (t) => h(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/(https:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-  let out = "", list = null, para = [];
-  const flush = () => { if (para.length) out += `<p>${inline(para.join(" "))}</p>`; para = []; if (list) { out += `</${list}>`; list = null; } };
+  let out = "", list = null, para = [], rows = null;
+  const table = () => {                // a phone-width table: one small card per row, "Header: value" lines
+    if (rows && rows.length > 1) out += rows.slice(1).map((r) => `<div class="tcard"><b>${inline(r[0] || "")}</b>${r.slice(1).map((c, i) =>
+      `<div class="small"><span class="muted">${inline(rows[0][i + 1] || "")}:</span> ${inline(c)}</div>`).join("")}</div>`).join("");
+    rows = null; };
+  const flush = () => { table(); if (para.length) out += `<p>${inline(para.join(" "))}</p>`; para = []; if (list) { out += `</${list}>`; list = null; } };
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd(), m = line.match(/^\s*(?:(\d+)\.|[-*])\s+(.*)$/);
+    if (/^\|.*\|$/.test(line)) { if (!rows) { flush(); rows = []; }
+      if (!/^\|[\s:|-]+\|$/.test(line)) rows.push(line.slice(1, -1).split("|").map((c) => c.trim())); continue; }
+    table();
     if (!line.trim()) { flush(); continue; }
     if (/^#{1,3} /.test(line)) { flush(); const n = line.match(/^#+/)[0].length; out += `<h${n + 1}>${inline(line.replace(/^#+ /, ""))}</h${n + 1}>`; continue; }
     if (m) { if (para.length) { out += `<p>${inline(para.join(" "))}</p>`; para = []; } const kind = m[1] ? "ol" : "ul";
@@ -1054,6 +1093,11 @@ async function route() {
     if (name === "p" && id) return await pgProject(id);
     if (name === "trends") return await pgTrends(params);
     if (name === "characters") return await pgCharacters();
+    if (name === "connect") return await pgConnect();
+    if (name === "channel") return await pgChannel();
+    if (name === "batch") return await pgBatch(params);
+    if (name === "calendar") return await pgCalendar();
+    if (name === "dash") return await pgDash();
     return await pgHome();
   } catch (e) {
     if (gen !== ROUTE_GEN) return;   // the person already moved on to another page
@@ -1065,4 +1109,4 @@ async function route() {
   }
 }
 window.addEventListener("hashchange", route);
-route();
+(typeof STUDIO_BOOT === "function" ? STUDIO_BOOT() : Promise.resolve()).catch(() => {}).then(route);
