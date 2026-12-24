@@ -3,13 +3,16 @@
 "use strict";
 
 const SITE_URL = () => location.origin + location.pathname;               // the OAuth redirect address
-const YT_SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly",
-  "https://www.googleapis.com/auth/youtube.upload"];
+// Read-only: "View your YouTube account" and "View YouTube Analytics reports". No upload or edit permission.
+const YT_SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"];
+const UPLOADS_LOCKED = true;               // uploads are switched off: the connection is read-only
+const OAUTH_MAX_MS = 15 * 60000;           // a sign-in must come back from Google within 15 minutes
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const FREE_MINUTES = 2000;                 // GitHub Free: Actions minutes a month for private repositories
 const SECRETS = {
   GROQ_API_KEY: "Fast AI writer (Groq)", YOUTUBE_API_KEY: "YouTube research key",
-  YOUTUBE_CLIENT_ID: "YouTube connection", YOUTUBE_CLIENT_SECRET: "YouTube connection", YOUTUBE_REFRESH_TOKEN: "YouTube connection",
+  YOUTUBE_CLIENT_ID: "YouTube connection", YOUTUBE_CLIENT_SECRET: "YouTube connection", YOUTUBE_TOKEN_KEY: "YouTube connection",
+  YOUTUBE_PKCE_VERIFIER: "YouTube sign-in (temporary)", YOUTUBE_AUTH_CODE: "YouTube sign-in (temporary)", YOUTUBE_REFRESH_TOKEN: "YouTube connection (older)",
   GEMINI_API_KEY: "Gemini (optional)", OPENROUTER_API_KEY: "OpenRouter (optional)", MISTRAL_API_KEY: "Mistral (optional)",
 };
 
@@ -27,16 +30,26 @@ const SECRETS_HELP = `Your GitHub access key needs one more permission to save k
   Developer settings → Personal access tokens → Fine-grained tokens → this app's token → Edit → Repository permissions →
   <b>Secrets: Read and write</b> → Update. (It stays limited to your shorts-studio-cloud repository.)`;
 
-// ------------------------------------------------------------------ YouTube connection (OAuth, once, on this phone)
+// ------------------------------------------------------------------ YouTube connection (OAuth, once)
+// What this phone handles, and where it goes:
+//  - the client ID and secret you paste, a random PKCE verifier and a random token key: encrypted here for GitHub's
+//    secret store (only workflows can read them), sent to api.github.com, kept nowhere in this browser;
+//  - Google's one-time sign-in code: the same;
+//  - this browser keeps only a random "state" (to check that the answer belongs to this sign-in) for 15 minutes.
+// The cloud swaps the code for the lasting refresh token (cloud/youtube_jobs.py): that token never comes here.
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function randomText(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
-async function startYouTubeConnect(clientId, clientSecret) {
+function randomKey() { const a = new Uint8Array(32); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)); }
+async function startYouTubeConnect(clientId, clientSecret, sec) {
   const verifier = randomText(48), state = randomText(16);
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  // kept for the moment Google sends the person back here (this tab only; removed right after)
-  sessionStorage.setItem("animstudio.oauth", JSON.stringify({ clientId, clientSecret, verifier, state, at: Date.now() }));
+  await setSecret("YOUTUBE_CLIENT_ID", clientId);
+  await setSecret("YOUTUBE_CLIENT_SECRET", clientSecret);
+  await setSecret("YOUTUBE_PKCE_VERIFIER", verifier);
+  if (!sec.names.has("YOUTUBE_TOKEN_KEY")) await setSecret("YOUTUBE_TOKEN_KEY", randomKey());
+  sessionStorage.setItem("animstudio.oauth", JSON.stringify({ state, at: Date.now() }));   // nothing secret
   const q = new URLSearchParams({ client_id: clientId, redirect_uri: SITE_URL(), response_type: "code", scope: YT_SCOPES.join(" "),
-    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state, code_challenge: challenge, code_challenge_method: "S256" });
+    access_type: "offline", prompt: "consent", state, code_challenge: challenge, code_challenge_method: "S256" });
   location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + q;
 }
 async function STUDIO_BOOT() {             // runs before the first page: finishes a YouTube sign-in that just came back
@@ -51,19 +64,15 @@ async function finishYouTubeConnect(q) {
   const saved = JSON.parse(sessionStorage.getItem("animstudio.oauth") || "null");
   sessionStorage.removeItem("animstudio.oauth");
   if (q.get("error")) return { ok: false, text: `Google said: ${q.get("error")}. Nothing was connected.` };
-  if (!saved || saved.state !== q.get("state")) return { ok: false, text: "This sign-in didn't start here (or took too long). Tap Connect YouTube again." };
+  if (!saved || saved.state !== q.get("state")) return { ok: false, text: "This sign-in didn't start here. Tap Connect YouTube again." };
+  if (Date.now() - saved.at > OAUTH_MAX_MS) return { ok: false, text: "The sign-in took longer than 15 minutes. Tap Connect YouTube again." };
   if (!cfg().token) return { ok: false, text: "Add your GitHub access key in Settings in this browser first, then connect again." };
-  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code: q.get("code"), client_id: saved.clientId, client_secret: saved.clientSecret, redirect_uri: SITE_URL(),
-      grant_type: "authorization_code", code_verifier: saved.verifier }) });
-  const tok = await r.json().catch(() => ({}));
-  if (!r.ok) return { ok: false, text: `Google refused the sign-in (${tok.error || r.status}${tok.error_description ? ": " + tok.error_description : ""}). Check the client ID, secret and redirect address.` };
-  if (!tok.refresh_token) return { ok: false, text: "Google didn't give a lasting connection. Remove this app at myaccount.google.com/permissions, then connect again." };
-  await setSecret("YOUTUBE_CLIENT_ID", saved.clientId);
-  await setSecret("YOUTUBE_CLIENT_SECRET", saved.clientSecret);
-  await setSecret("YOUTUBE_REFRESH_TOKEN", tok.refresh_token);
-  await writeJSON("youtube/request.json", { action: "analytics", requested_at: Date.now() / 1000 }, "youtube: refresh analytics");
-  return { ok: true, text: "YouTube connected. Your channel's numbers arrive in about a minute (Your channel page)." };
+  await setSecret("YOUTUBE_AUTH_CODE", q.get("code"));
+  const rid = randomText(9);
+  await writeJSON("youtube/request.json", { action: "connect", request_id: rid, redirect_uri: SITE_URL(), requested_at: Date.now() / 1000 },
+    "youtube: connect");
+  sessionStorage.setItem("animstudio.ytwait", JSON.stringify({ rid, at: Date.now() }));
+  return { ok: true, text: "Signed in with Google. The cloud is finishing the connection (about a minute); this page updates by itself." };
 }
 const inStandaloneApp = () => window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 
@@ -73,11 +82,22 @@ async function pgConnect() {
   page().innerHTML = `<h1>Connections</h1>${flash ? `<div class="notice ${flash.ok ? "ok" : "bad"}">${h(flash.text)}</div>` : ""}
     <p class="small muted">Free services that make the studio faster and smarter. Keys are encrypted on this phone and stored as
       secrets of your private repository; nobody (not even this app) can read them back.</p><div id="cn-body"><p class="muted">Checking…</p></div>`;
-  const [sec, yt, cfgY, research, analytics] = await Promise.all([secretList(), Promise.resolve(null), readJSON("youtube/config.json").catch(() => null),
-    readJSON("research/latest.json").catch(() => null), readJSON("analytics/latest.json").catch(() => null)]);
-  const has = (n) => sec.names.has(n), up = !!(cfgY && cfgY.data.uploads_enabled);
+  const [sec, ytStatus, ytReq, research, analytics] = await Promise.all([secretList(), readJSON("youtube/status.json").catch(() => null),
+    readJSON("youtube/request.json").catch(() => null), readJSON("research/latest.json").catch(() => null), readJSON("analytics/latest.json").catch(() => null)]);
+  const has = (n) => sec.names.has(n), yst = (ytStatus && ytStatus.data) || {}, req = (ytReq && ytReq.data) || {};
   const tick = (ok, yes, no) => `<span class="chip ${ok ? "ok" : ""}">${ok ? "✓ " + yes : no}</span>`;
-  const ytOn = has("YOUTUBE_REFRESH_TOKEN"), aState = analytics && analytics.data.state;
+  const ytOn = yst.state === "connected" || (yst.state !== "disconnected" && has("YOUTUBE_REFRESH_TOKEN")), aState = analytics && analytics.data.state;
+  // a connection the cloud hasn't finished yet (seen from the repository, so every tab and device agrees)
+  const waiting = req.action === "connect" && req.request_id !== yst.request_id && Date.now() / 1000 - (req.requested_at || 0) < 5 * 60;
+  const wait = JSON.parse(sessionStorage.getItem("animstudio.ytwait") || "null");
+  if (wait && !waiting) {                    // the cloud answered (or gave up)
+    sessionStorage.removeItem("animstudio.ytwait");
+    if (yst.request_id !== wait.rid) sessionStorage.setItem("animstudio.flash", JSON.stringify({ ok: false,
+      text: "The cloud didn't finish the connection in 5 minutes. Check GitHub → Actions → YouTube, then tap Connect YouTube again." }));
+    else if (yst.state === "failed") sessionStorage.setItem("animstudio.flash", JSON.stringify({ ok: false, text: yst.error || "The connection failed." }));
+  }
+  // the one-time sign-in secrets are useless once the cloud has used them: delete them (never while it still needs them)
+  if (!waiting && sec.ok) for (const n of ["YOUTUBE_AUTH_CODE", "YOUTUBE_PKCE_VERIFIER"]) if (has(n)) deleteSecret(n).catch(() => {});
   $("#cn-body").innerHTML = `${sec.ok ? "" : `<div class="notice warn small">${sec.status === 403 ? SECRETS_HELP : h(sec.error)}</div>`}
   <div class="card"><h2>⚡ Fast AI writer <span class="small muted">(Groq, free)</span></h2>${tick(has("GROQ_API_KEY"), "connected", "not set up: the slow backup model writes (about 15 min a Short)")}
     <details class="small"><summary>How to get the key (2 minutes)</summary><ol class="steps">
@@ -103,8 +123,10 @@ async function pgConnect() {
       <li>Paste it below and tap Save. (Or skip this: connecting your channel below also lets research run.)</li></ol>
       <p><b>Eligibility:</b> any Google account; Google Cloud is free for this API (no billing account needed). Daily quota 10,000 units; one research run uses about 2,000.</p></details>
     ${keyForm("YOUTUBE_API_KEY", "AIza…")}</div>
-  <div class="card"><h2>📺 Your YouTube channel <span class="small muted">(analytics and uploads)</span></h2>
-    ${tick(ytOn, "connected", "not connected")} ${aState === "needs_reconnect" ? `<span class="chip bad">connection ended: connect again</span>` : ""}
+  <div class="card"><h2>📺 Your YouTube channel <span class="small muted">(read-only analytics)</span></h2>
+    ${waiting ? `<div class="notice small">⏳ Finishing the connection in the cloud (about a minute)…</div>` : ""}
+    ${yst.state === "failed" && !waiting ? `<div class="notice bad small">Last connection attempt: ${h(yst.error || "failed")}</div>` : ""}
+    ${tick(ytOn, "connected · read-only", "not connected")} ${aState === "needs_reconnect" ? `<span class="chip bad">connection ended: connect again</span>` : ""}
     ${aState === "done" ? `<a class="chip" href="#/channel">numbers from ${ago(analytics.data.updated_at)}</a>` : ""}
     <details class="small" ${ytOn ? "" : "open"}><summary>One-time setup (about 15 minutes)</summary><ol class="steps">
       <li>In the same Google Cloud project: APIs &amp; Services → Library → enable <b>YouTube Data API v3</b> and <b>YouTube Analytics API</b>.</li>
@@ -114,23 +136,21 @@ async function pgConnect() {
       <li>Clients → Create client → <b>Web application</b>. Authorized JavaScript origins: <code>${h(location.origin)}</code>.
         Authorized redirect URIs: <code>${h(SITE_URL())}</code>. Create, then copy the Client ID and Client secret.</li>
       <li>Paste both below and tap Connect YouTube, then choose your channel's account and allow access.</li></ol>
+      <p><b>What the app asks Google for:</b> two read-only permissions, "View your YouTube account" and "View YouTube Analytics
+      reports". It can't upload, edit or delete anything on your channel.</p>
+      <p><b>Where your secrets go:</b> the client secret and Google's one-time code are encrypted on this phone and stored as secrets
+      of your private repository. The cloud swaps the code for the lasting connection, which never comes to this phone or website;
+      it is kept encrypted in your private repository. Nothing secret stays in this browser.</p>
       <p><b>Eligibility:</b> you need a Google account that owns (or manages) the channel. Personal use is free; Google's app verification is
-      only needed if other people would use your app. Uploads need more: see "Uploads" below.</p></details>
+      only needed if other people would use your app.</p></details>
     ${inStandaloneApp() ? `<div class="notice warn small">Do this step in Safari (not the Home Screen app): Google's sign-in can't return to a Home Screen app. Open <code>${h(SITE_URL())}</code> in Safari, add your GitHub key in Settings there once, then come back to Connections.</div>` : ""}
     <label>Client ID</label><input id="yt-cid" placeholder="…apps.googleusercontent.com" autocomplete="off">
     <label>Client secret</label><input id="yt-cs" type="password" placeholder="GOCSPX-…" autocomplete="off">
     <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn primary" id="yt-go">Connect YouTube</button>
       ${ytOn ? `<button class="btn" id="yt-refresh">Refresh numbers</button><button class="btn" id="yt-off">Disconnect</button>` : ""}</div></div>
-  <div class="card"><h2>⬆️ Uploads <span class="small muted">(${up ? "on" : "off"})</span></h2>
-    <p class="small">YouTube locks every video uploaded through the API from a personal Google Cloud project as <b>private, for good</b>,
-      until that project passes YouTube's free API compliance audit. So uploads stay off until you confirm the audit passed;
-      until then, post from the YouTube app (the Publish card gives you the video and the text, ready to paste).</p>
-    <details class="small"><summary>How to request the audit</summary><ol class="steps">
-      <li>Fill in YouTube's <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">API audit and quota extension form</a>
-        for your Google Cloud project (describe: a personal app that uploads your own animated Shorts after you approve each one).</li>
-      <li>Wait for Google's e-mail that the project passed (it can take several weeks), then switch uploads on here.</li></ol>
-      <p><b>Eligibility:</b> your use must follow the YouTube API Services Terms and Developer Policies; the audit is free.</p></details>
-    <label class="chip"><input type="checkbox" id="up-on" style="width:auto" ${up ? "checked" : ""}> My Google Cloud project passed YouTube's API audit</label></div>`;
+  <div class="card"><h2>⬆️ Uploads <span class="small muted">(off)</span></h2>
+    <p class="small">Uploads are switched off: your YouTube connection is read-only, so this app can't post, edit or delete videos.
+      Post from the YouTube app: each project's Publish card gives you the video and the text, ready to paste.</p></div>`;
   for (const b of $$("[data-save-key]")) b.onclick = async () => {
     const name = b.dataset.saveKey, val = $(`#k-${name}`).value.trim();
     if (!val) { toast("Paste the key first", "bad"); return; }
@@ -142,23 +162,21 @@ async function pgConnect() {
     const cid = $("#yt-cid").value.trim(), cs = $("#yt-cs").value.trim();
     if (!/\.apps\.googleusercontent\.com$/.test(cid) || !cs) { toast("Paste the Client ID (…apps.googleusercontent.com) and the Client secret", "bad"); return; }
     if (!sec.ok) { toast("Your GitHub key needs the Secrets permission first (see the note at the top)", "bad"); return; }
-    await startYouTubeConnect(cid, cs);
+    $("#yt-go").disabled = true;
+    try { await startYouTubeConnect(cid, cs, sec); }
+    catch (e) { toast(e.message, "bad"); $("#yt-go").disabled = false; }
   };
   if ($("#yt-refresh")) $("#yt-refresh").onclick = async () => {
     await writeJSON("youtube/request.json", { action: "analytics", requested_at: Date.now() / 1000 }, "youtube: refresh analytics");
     toast("Asked the cloud for fresh numbers (about a minute)", "ok");
   };
   if ($("#yt-off")) $("#yt-off").onclick = async () => {
-    if (!confirm("Disconnect YouTube? The stored connection is deleted. (Also remove the app at myaccount.google.com/permissions.)")) return;
+    if (!confirm("Disconnect YouTube? The cloud cancels the connection at Google and deletes it; the client ID and secret are removed too.")) return;
+    await writeJSON("youtube/request.json", { action: "disconnect", request_id: randomText(9), requested_at: Date.now() / 1000 }, "youtube: disconnect");
     for (const n of ["YOUTUBE_REFRESH_TOKEN", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_CLIENT_ID"]) await deleteSecret(n).catch(() => {});
-    toast("Disconnected", "ok"); pgConnect();
+    toast("Disconnecting: the cloud cancels it at Google in about a minute", "ok"); pgConnect();
   };
-  $("#up-on").onchange = async (e) => {
-    const on = e.target.checked;
-    if (on && !confirm("Only switch this on once Google confirmed your project passed YouTube's API audit. Before that, uploads become locked private videos that can never be published. Continue?")) { e.target.checked = false; return; }
-    await writeJSON("youtube/config.json", { uploads_enabled: on, changed_at: Date.now() / 1000 }, `youtube: uploads ${on ? "on" : "off"}`);
-    toast(on ? "Uploads on" : "Uploads off", "ok");
-  };
+  if (waiting) setTimeout(() => { if (location.hash === "#/connect") pgConnect(); }, 8000);   // until the cloud answers
 }
 function keyForm(name, ph) {
   return `<div class="row" style="margin-top:8px"><input id="k-${name}" type="password" placeholder="${h(ph)}" autocomplete="off" style="flex:1">
@@ -207,7 +225,7 @@ async function wirePublish(p, st) {
   const box = $("#pub-body"); if (!box) return;
   const [cfgY, res, sec, calf] = await Promise.all([readJSON("youtube/config.json").catch(() => null), readJSON(`publish_results/${p.id}.json`).catch(() => null),
     secretList(), loadCalendar()]);
-  const up = !!(cfgY && cfgY.data.uploads_enabled), connected = sec.names.has("YOUTUBE_REFRESH_TOKEN"), r = res && res.data;
+  const up = !UPLOADS_LOCKED && !!(cfgY && cfgY.data.uploads_enabled), connected = sec.names.has("YOUTUBE_REFRESH_TOKEN"), r = res && res.data;
   const vids = (st && st.videos) || {}, kind = vids.final ? "final" : "preview", s = p.story || {};
   const tags = (s.hashtags || []).map((x) => String(x).replace(/^#/, ""));
   const posted = p.published;
@@ -230,7 +248,7 @@ async function wirePublish(p, st) {
       <label class="chip"><input type="checkbox" id="pb-ai" style="width:auto"> Contains realistic AI-made people or events (YouTube's disclosure; cartoons usually don't)</label>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="pb-go">Approve &amp; upload</button></div>
       <p class="small muted">Nothing is uploaded until you tap Approve; each approval uploads once.</p>`
-    : `<p class="small">${!connected ? "To upload from here: Connections → Your YouTube channel." : "Uploads are off until your Google project passes YouTube's API audit (see Connections)."}
+    : `<p class="small">${UPLOADS_LOCKED ? "Uploads from this app are switched off (your YouTube connection is read-only)." : !connected ? "To upload from here: Connections → Your YouTube channel." : "Uploads are off until your Google project passes YouTube's API audit (see Connections)."}
       For now: save the video (▶ Play → Save to Photos), copy the text, and post it in the YouTube app.</p>
       <div class="row" style="flex-wrap:wrap"><button class="btn" id="pb-copy">Copy title &amp; description</button>
       <a class="btn" href="https://www.youtube.com/upload" target="_blank" rel="noopener">Open YouTube</a></div>

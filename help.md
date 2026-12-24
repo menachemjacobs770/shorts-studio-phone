@@ -117,12 +117,10 @@ needs an Oracle Free Tier sign-up, so it waits for your approval.
 
 ## Posting a Short (the Publish card)
 
-- **Every upload needs your tap on Approve & upload**, and each approval uploads once. Choose private,
-  unlisted, public or a scheduled time (by default, this Short's calendar slot), and answer
-  **Made for kids?** (YouTube requires it).
-- Until YouTube's API audit has passed for your Google project, uploads stay off. Videos uploaded by an
-  unaudited app are locked private for good. Until then the card gives you the manual way:
-  **▶ Play → Save to Photos**, **Copy title & description**, **Open YouTube**, then **Mark as posted**.
+- Uploads from the app are **switched off**: your YouTube connection is read-only, so the app can't post,
+  edit or delete anything on your channel.
+- The card gives you the manual way: **▶ Play → Save to Photos**, **Copy title & description**,
+  **Open YouTube**, then **Mark as posted** (the calendar keeps track).
 
 ## Free keys and accounts (simple steps are on the Connections page)
 
@@ -132,9 +130,16 @@ needs an Oracle Free Tier sign-up, so it waits for your approval.
 | Backup writer (optional) | aistudio.google.com/apikey | 18+, in a country where the Gemini API is offered | free tier, no billing |
 | Viral research | Google Cloud → enable YouTube Data API v3 → API key | any Google account | free (10,000 units a day) |
 | Your channel | Google Cloud → OAuth client (Web application) | the Google account that owns the channel | free |
-| Uploads | YouTube API audit form | your use must follow YouTube's API policies | free, takes weeks |
 
 - **YouTube connection:** do it once in **Safari**, not the Home Screen app, because Google can't send you back
   to a Home Screen app. In test mode the connection ends after 7 days; **Publish app** on Google's Audience page
   avoids that. The "unverified app" warning is expected for your own personal app.
+- **What it can do:** Google's screen asks for two read-only permissions only: "View your YouTube account" and
+  "View YouTube Analytics reports". Nothing can be uploaded, edited or deleted.
+- **Where your secrets go:** the client secret and Google's one-time code are encrypted on the phone and saved as
+  secrets of your private repository. The cloud swaps the code for the lasting connection, which never reaches
+  the phone or this website; it is stored encrypted in your private repository and hidden in GitHub's logs.
+  Nothing secret stays in Safari.
+- **Disconnect** (Connections) cancels the connection at Google and deletes it. You can also remove the app at
+  myaccount.google.com/permissions at any time.
 - Your GitHub key needs **Secrets: Read and write** for the Connections page (see Sign in).
